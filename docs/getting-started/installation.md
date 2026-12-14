@@ -4,7 +4,8 @@
 
 ## Via Helm chart (Kubernetes)
 
-This is the recommended method for production deployments. The chart is not published to a Helm repository, so install it from a checkout.
+This is the recommended method for production deployments. The chart is not published to a Helm
+repository, so install it from a checkout.
 
 1. Clone the repository:
 
@@ -28,7 +29,8 @@ This is the recommended method for production deployments. The chart is not publ
      --set dependencyTrack.url=https://dtrack.example.com
    ```
 
-   Set `image.tag` to a published release tag. The default is the chart's `appVersion`, which is not a published image tag.
+   Set `image.tag` to a published release tag. The default is the chart's `appVersion`, which is not
+   a published image tag.
 
 4. Verify the CronJob is created:
 
@@ -39,7 +41,8 @@ This is the recommended method for production deployments. The chart is not publ
 
 ### Enabling GitHub Advanced Security sync
 
-To enable the GitHub Advanced Security sync, provision `ponvara-github-token` in OCI Vault and add the second CronJob:
+To enable the GitHub Advanced Security sync, provision `ponvara-github-token` in OCI Vault and add
+the second CronJob:
 
 ```bash
 helm upgrade ponvara charts/ponvara --namespace security --reuse-values \
@@ -95,7 +98,9 @@ For development or testing locally:
 
 ## Via Docker image
 
-The image is published to `ghcr.io/magmamoose/ponvara`, tagged `latest` and with each release version (`vX.Y.Z`). Its entrypoint is `ponvara` and its default command is `sync`; pass `sync-github` to run the GitHub sync instead.
+The image is published to `ghcr.io/magmamoose/ponvara`, tagged `latest` and with each release
+version (`vX.Y.Z`). Its entrypoint is `ponvara` and its default command is `sync`; pass
+`sync-github` to run the GitHub sync instead.
 
 ```bash
 docker run \

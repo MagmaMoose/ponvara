@@ -2,7 +2,8 @@
 
 <!-- sources: src/ponvara/config.py, charts/ponvara/values.yaml -->
 
-Ponvara reads configuration from environment variables. In Kubernetes, the chart sets them from its values, and the secrets come from an ExternalSecret that pulls from OCI Vault.
+Ponvara reads configuration from environment variables. In Kubernetes, the chart sets them from its
+values, and the secrets come from an ExternalSecret that pulls from OCI Vault.
 
 ## Environment variables
 
@@ -26,11 +27,14 @@ Ponvara reads configuration from environment variables. In Kubernetes, the chart
 
 ## Loading precedence
 
-Configuration is loaded from `.env` file first (if present), then environment variables override it. Case is insensitive; extra variables are ignored.
+Configuration is loaded from `.env` file first (if present), then environment variables override it.
+Case is insensitive; extra variables are ignored.
 
 ## Helm defaults
 
-The Ponvara Helm chart sets defaults for the CronJob. See the [values.yaml](https://github.com/MagmaMoose/ponvara/blob/main/charts/ponvara/values.yaml) in the repository for the complete configuration, including:
+The Ponvara Helm chart sets defaults for the CronJob. See the
+[values.yaml](https://github.com/MagmaMoose/ponvara/blob/main/charts/ponvara/values.yaml) in the
+repository for the complete configuration, including:
 
 - CronJob schedule (hourly for Dependency-Track, every 6 hours for GitHub)
 - Requests of 50m CPU and 128Mi memory, and a 256Mi memory limit
@@ -39,7 +43,9 @@ The Ponvara Helm chart sets defaults for the CronJob. See the [values.yaml](http
 
 ## Secrets handling
 
-All secret values (`DTRACK_API_KEY`, `DEFECTDOJO_TOKEN`, `GITHUB_TOKEN`) are sourced from OCI Vault via ExternalSecrets Operator. The DefectDojo token **must be provisioned in advance** as a DefectDojo service user: Ponvara does not mint tokens.
+All secret values (`DTRACK_API_KEY`, `DEFECTDOJO_TOKEN`, `GITHUB_TOKEN`) are sourced from OCI Vault
+via ExternalSecrets Operator. The DefectDojo token **must be provisioned in advance** as a
+DefectDojo service user: Ponvara does not mint tokens.
 
 ## Example: Docker
 
@@ -64,4 +70,5 @@ helm install ponvara charts/ponvara \
   --set dependencyTrack.url=https://dtrack.example.com
 ```
 
-The chart's ExternalSecret reads `dependency-track-api-key` and `ponvara-dd-token` from OCI Vault, plus `ponvara-github-token` when `github.enabled` is true.
+The chart's ExternalSecret reads `dependency-track-api-key` and `ponvara-dd-token` from OCI Vault,
+plus `ponvara-github-token` when `github.enabled` is true.

@@ -14,7 +14,8 @@ Get a Dependency-Track to DefectDojo sync running in 5 minutes.
 
 If you don't already have one:
 
-1. Create a dedicated DefectDojo user for Ponvara, allowed to create products and engagements and to import scans.
+1. Create a dedicated DefectDojo user for Ponvara, allowed to create products and engagements and to
+   import scans.
 2. Copy that user's API v2 key.
 3. Store it in OCI Vault under the key `ponvara-dd-token`.
 
@@ -34,7 +35,9 @@ helm install ponvara charts/ponvara \
   --set dependencyTrack.url=https://dtrack.example.com
 ```
 
-Set `image.tag` to a published release tag; the chart's default (its `appVersion`) is not one. The chart assumes your OCI Vault keys are provisioned. If they're not, the ExternalSecret cannot create the Secret and the job's pods fail to start.
+Set `image.tag` to a published release tag; the chart's default (its `appVersion`) is not one. The
+chart assumes your OCI Vault keys are provisioned. If they're not, the ExternalSecret cannot create
+the Secret and the job's pods fail to start.
 
 ## Step 3: Verify
 
@@ -54,7 +57,8 @@ ponvara: [my-library] imported into DefectDojo
 ponvara: done: 2 synced, 0 skipped
 ```
 
-Then check DefectDojo: a new product should have appeared for each Dependency-Track project, with findings reimported.
+Then check DefectDojo: a new product should have appeared for each Dependency-Track project, with
+findings reimported.
 
 ## (Optional) Enable GitHub Advanced Security sync
 
@@ -71,21 +75,27 @@ Ponvara will now run `sync-github` every 6 hours (or set `github.schedule` to ch
 ## What happens next
 
 - The Dependency-Track sync runs **hourly**. Each run reimports the latest findings from Dependency-Track.
-- The GitHub sync (if enabled) runs **every 6 hours** and reimports code scanning, Dependabot, and secret scanning alerts.
+- The GitHub sync (if enabled) runs **every 6 hours** and reimports code scanning, Dependabot, and
+  secret scanning alerts.
 - Findings are deduplicated by DefectDojo's `reimport-scan` endpoint, so re-runs don't create duplicates.
 
 ## Troubleshooting
 
 **Pod fails to start:**
+
 - Check that your OCI Vault keys (`dependency-track-api-key`, `ponvara-dd-token`) are provisioned.
-- Run `kubectl get externalsecret -n security` and `kubectl describe pod -n security -l app.kubernetes.io/name=ponvara`, and look for secret errors.
+- Run `kubectl get externalsecret -n security` and
+  `kubectl describe pod -n security -l app.kubernetes.io/name=ponvara`, and look for secret errors.
 
 **No findings appear in DefectDojo:**
+
 - Check that Dependency-Track has projects with findings.
 - Check the pod logs: `kubectl logs -n security -l app.kubernetes.io/name=ponvara`.
-- Verify the DefectDojo service is reachable from the cluster: `kubectl run curl-test -n security --rm -it --restart=Never --image=curlimages/curl -- curl -sI http://defectdojo-django.security.svc.cluster.local/`.
+- Verify the DefectDojo service is reachable from the cluster:
+  `kubectl run curl-test -n security --rm -it --restart=Never --image=curlimages/curl -- curl -sI http://defectdojo-django.security.svc.cluster.local/`.
 
 **Wrong URL or token:**
+
 - URLs: re-run `helm upgrade ponvara charts/ponvara --namespace security --reuse-values --set ...`.
 - Tokens: update the key in OCI Vault. The ExternalSecret refreshes it within an hour (`externalSecrets.refreshInterval`).
 

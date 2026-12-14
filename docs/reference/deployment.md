@@ -2,14 +2,16 @@
 
 <!-- sources: charts/ponvara/values.yaml, charts/ponvara/templates/ -->
 
-Ponvara is deployed as Kubernetes CronJobs via a Helm chart. Phase 1 runs two scheduled one-shot commands; future phases will add a long-lived FastAPI service.
+Ponvara is deployed as Kubernetes CronJobs via a Helm chart. Phase 1 runs two scheduled one-shot
+commands; future phases will add a long-lived FastAPI service.
 
 ## Helm chart overview
 
 The chart creates:
 
 - **CronJob** for `ponvara sync` (Dependency-Track → DefectDojo), scheduled hourly.
-- **CronJob** for `ponvara sync-github` (GitHub Advanced Security → DefectDojo), scheduled every 6 hours (optional, disabled by default).
+- **CronJob** for `ponvara sync-github` (GitHub Advanced Security → DefectDojo), scheduled every 6
+  hours (optional, disabled by default).
 - **ExternalSecret** to materialize API keys from OCI Vault into environment variables.
 
 ## Configuration
@@ -61,7 +63,9 @@ securityContext:
     drop: ["ALL"]
 ```
 
-See the [full values.yaml](https://github.com/MagmaMoose/ponvara/blob/main/charts/ponvara/values.yaml) for all options.
+See the
+[full values.yaml](https://github.com/MagmaMoose/ponvara/blob/main/charts/ponvara/values.yaml) for
+all options.
 
 ## Secrets handling
 
@@ -77,7 +81,8 @@ externalSecrets:
   githubTokenRef: ponvara-github-token # only when github.enabled=true
 ```
 
-Each `*Ref` is the key name in OCI Vault. The values are materialized into environment variables that the pods read.
+Each `*Ref` is the key name in OCI Vault. The values are materialized into environment variables
+that the pods read.
 
 ## Scheduling
 
@@ -103,9 +108,11 @@ If a sync pod crashes or gets stuck:
    kubectl logs -n security <pod-name>
    ```
 
-2. A failed pod is retried once (`backoffLimit: 1`). If the retry fails too, the Job fails and the next scheduled run proceeds.
+2. A failed pod is retried once (`backoffLimit: 1`). If the retry fails too, the Job fails and the
+   next scheduled run proceeds.
 
-3. If you need to force an immediate manual sync, start a Job from the CronJob. It reuses the CronJob's image, environment and Secret:
+3. If you need to force an immediate manual sync, start a Job from the CronJob. It reuses the
+   CronJob's image, environment and Secret:
 
    ```bash
    kubectl create job --from=cronjob/ponvara ponvara-manual -n security
