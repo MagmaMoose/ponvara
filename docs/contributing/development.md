@@ -56,7 +56,8 @@ docker run \
   ponvara:dev
 ```
 
-The Dockerfile builds on `python:3.12-slim` (~80 MB) and installs the package with `pip`. The entrypoint is `ponvara` and the default command is `sync`.
+The Dockerfile builds on `python:3.12-slim` (~80 MB) and installs the package with `pip`. The
+entrypoint is `ponvara` and the default command is `sync`.
 
 ## Running against live services
 
@@ -86,7 +87,8 @@ To test against actual Dependency-Track and DefectDojo instances:
    uv run ponvara sync-github
    ```
 
-⚠️ This will create/update products and findings in your DefectDojo instance. Use a dev or staging instance for testing.
+⚠️ This will create/update products and findings in your DefectDojo instance. Use a dev or staging
+instance for testing.
 
 ## Code structure
 
@@ -109,4 +111,5 @@ Follow the house conventions:
 - **Type hints:** Full type annotations on all functions
 - **Tests:** Every feature must have a passing test
 
-See [CONTRIBUTING.md](https://github.com/MagmaMoose/.github/blob/main/CONTRIBUTING.md) for the full contributing guide.
+See [CONTRIBUTING.md](https://github.com/MagmaMoose/.github/blob/main/CONTRIBUTING.md) for the full
+contributing guide.
