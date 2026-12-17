@@ -18,8 +18,8 @@ values, and the secrets come from an ExternalSecret that pulls from OCI Vault.
 | `DD_SITE_URL` | string | `https://defectdojo.magmamoose.com` | no | Not read by any command yet. |
 | `GITHUB_API_URL` | string | `https://api.github.com` | no | GitHub API base URL. Use for self-hosted GitHub Enterprise. |
 | `GITHUB_TOKEN` | string | (empty) | yes (if using `sync-github`) | GitHub personal access token. Required for `ponvara sync-github`. |
-| `GITHUB_REPOS` | string | (empty) | no | Explicit comma-separated list of repositories (e.g., `owner/repo,owner/repo2`). Takes precedence over `GITHUB_ORG`. |
-| `GITHUB_ORG` | string | (empty) | no | GitHub organization to enumerate all repositories from. Used only if `GITHUB_REPOS` is empty. At least one of these must be set for `ponvara sync-github`. |
+| `GITHUB_REPOS` | string | (empty) | no | Explicit list of repositories, separated by commas or spaces (e.g., `owner/repo,owner/repo2`). Takes precedence over `GITHUB_ORG`. |
+| `GITHUB_ORG` | string | (empty) | no | GitHub organization to enumerate. Ponvara syncs every non-archived repository in it. Used only if `GITHUB_REPOS` is empty. At least one of these must be set for `ponvara sync-github`. |
 | `DD_GITHUB_PRODUCT_TYPE` | string | `GitHub Advanced Security` | no | DefectDojo product type for GitHub findings. |
 | `DD_GITHUB_ENGAGEMENT` | string | `GHAS` | no | DefectDojo engagement name for GitHub findings. |
 | `HTTP_TIMEOUT` | float | `300.0` | no | HTTP request timeout in seconds. |
