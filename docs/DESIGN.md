@@ -2,7 +2,7 @@
 
 <!-- sources: src/ponvara, charts/ponvara -->
 
-**Status:** Phase 1 complete (REST API slim image with Dependency-Track and GHAS syncs) ·
+**Status:** Phase 2 complete (REST syncs plus the GitHub-issue push, `ponvara push-issues`) ·
 **Date:** 2026-08-27
 
 Promote the in-cluster `dt-defectdojo-sync` CronJob (and its SonarQube sibling) into
@@ -217,7 +217,7 @@ rewrites the chart tag on publish. External GitHub Actions are **SHA-pinned** wi
 | --- | --- | --- | --- | --- |
 | **0. Lift-and-shift** | New repo; move `sync.py` verbatim; add tests around the pure bits (target parsing, severity floor, issue body). Still the DefectDojo-image CronJob, still deployed from infra. | ✅ DONE | none | trivially |
 | **1. Slim the image** | Provision a `ponvara` DefectDojo API token (OCI Vault); replace ORM token-mint with it; switch to `python:3.12-slim`. Add GitHub Advanced Security sync (GHAS code scanning, Dependabot, secret scanning). | ✅ DONE | low | keep old CronJob until green |
-| **2. GitHub-issue push + tag-based dedupe** | Implement zero-touch GitHub-issue push for High/Critical findings (requires DefectDojo findings query + tag-based state in DefectDojo). Now fully version-decoupled from DefectDojo. | 📋 TODO | med (verify tag/note dedupe survives reimport) | run both in parallel one cycle |
+| **2. GitHub-issue push** | `ponvara push-issues`: issues for findings at a severity floor, assigned to the fixer, deduplicated by a marker on the issue rather than DefectDojo tags. | ✅ DONE | med (verify tag/note dedupe survives reimport) | run both in parallel one cycle |
 | **3. Long-lived service** | Convert to the FastAPI+APScheduler Deployment; add `/metrics`, `/sync/{source}`, ServiceMonitor; Helm chart; Flux app dir. Retire the infra CronJobs/ConfigMaps. | 📋 TODO | med | Flux rollback |
 | **4. Generalize** | Fold SonarQube in as a connector; document how a new source plugs in. Point future non-native sources (e.g. a bespoke DAST result shape) here; leave native-parser tools (Trivy Operator, Prowler, ZAP, Nuclei) pushing straight to DefectDojo. | 📋 TODO | low | per-connector toggle |
 

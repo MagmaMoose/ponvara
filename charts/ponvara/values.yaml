@@ -41,6 +41,25 @@ github:
   productType: "GitHub Advanced Security"
   engagement: "GHAS"
 
+# DefectDojo → GitHub issue push (`ponvara push-issues`). Disabled by default.
+# When enabled, a third CronJob files one GitHub issue per new finding at
+# minSeverity or worse, in the repository its DefectDojo product names (owner/repo)
+# or that productMap maps it to, and assigns it to `assignees` (the fixing agent's
+# login, or a person). Dedupe lives on the issues (a marker plus the "ponvara"
+# label), so the job stays stateless. The token needs Issues read/write.
+issues:
+  enabled: false
+  schedule: "30 * * * *" # hourly, after the syncs
+  apiUrl: https://api.github.com
+  minSeverity: High
+  verifiedOnly: false
+  assignees: "" # "nievah-bot" or "login1,login2"
+  labels: "security" # "ponvara" is always added
+  productMap: "" # "Product name = owner/repo; Other = owner/repo2"
+  maxPerRun: 20
+  maxOpenPerRepo: 5
+  siteUrl: https://defectdojo.magmamoose.com # links in the issue body
+
 # ESO → OCI Vault. Reuse the existing DT key; Phase 1 adds ONE new key: a
 # provisioned DefectDojo service-user API token (replaces the old ORM token-mint).
 # githubTokenRef is only read when github.enabled.
@@ -52,6 +71,7 @@ externalSecrets:
   dtrackApiKeyRef: dependency-track-api-key # existing OCI Vault key → DTRACK_API_KEY
   defectDojoTokenRef: ponvara-dd-token # NEW OCI Vault key → DEFECTDOJO_TOKEN
   githubTokenRef: ponvara-github-token # OCI Vault key → GITHUB_TOKEN (github.enabled)
+  issuesGithubTokenRef: ponvara-issues-github-token # → ISSUES_GITHUB_TOKEN (issues.enabled)
 
 # House convention: worker node, CPU request only (no CPU limit), memory limited.
 nodeSelector:

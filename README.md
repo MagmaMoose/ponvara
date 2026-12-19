@@ -11,8 +11,7 @@
 
 Ponvara pulls security findings from sources that cannot push to
 [DefectDojo](https://github.com/DefectDojo/django-DefectDojo) themselves and reimports
-them. Zero-touch GitHub-issue push for High and Critical findings (future work) will
-resolve the target repo by name across multiple GitHub accounts.
+them, then files a GitHub issue for each new finding and assigns it to whoever fixes it.
 
 It promotes an existing, working-but-fragile in-cluster CronJob into a tested, versioned
 service, and generalises it so a new source is a new connector module rather than a new
@@ -44,9 +43,9 @@ first with `helm template ponvara charts/ponvara`.
 
 ## Status
 
-Phase 1: Dependency-Track and GitHub Advanced Security syncs to DefectDojo, ported off
-the Django ORM onto the DefectDojo REST API. The long-lived FastAPI service and GitHub-issue
-push are Phase 2+ work. Maturity is claimed on the roadmap and nowhere else.
+Phase 2: Dependency-Track and GitHub Advanced Security syncs to DefectDojo over the
+REST API, and the GitHub-issue push (`ponvara push-issues`, off by default). The long-lived
+FastAPI service is Phase 3 work. Maturity is claimed on the roadmap and nowhere else.
 
 ## Where it sits
 

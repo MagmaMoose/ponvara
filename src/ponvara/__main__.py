@@ -2,6 +2,7 @@
 
     ponvara sync          # Dependency-Track → DefectDojo (all projects)
     ponvara sync-github   # GitHub Advanced Security → DefectDojo (all repos)
+    ponvara push-issues   # DefectDojo findings → GitHub issues, assigned to the fixer
 
 Each command runs once and exits (the k8s CronJob schedules it). The long-lived
 service + scheduler + metrics are a later phase; see docs/DESIGN.md.
@@ -22,6 +23,8 @@ from ponvara.config import Config
 from ponvara.defectdojo import DefectDojoClient
 from ponvara.dependencytrack import DependencyTrackClient
 from ponvara.github import GitHubClient
+from ponvara.github_issues import GitHubIssuesClient
+from ponvara.push_issues import product_map, run_issue_push
 from ponvara.sync import run_sync
 from ponvara.sync_github import run_github_sync
 
@@ -103,6 +106,48 @@ def _run_github_sync(config: Config) -> int:
     return 0
 
 
+def _run_issue_push(config: Config) -> int:
+    token = config.issues_github_token or config.github_token
+    if not token:
+        log.error("ISSUES_GITHUB_TOKEN (or GITHUB_TOKEN) is empty; aborting")
+        return 1
+    if not config.defectdojo_token:
+        log.error("DEFECTDOJO_TOKEN is empty; aborting")
+        return 1
+    if config.issues_max_per_run < 1 or config.issues_max_open_per_repo < 1:
+        log.error("ISSUES_MAX_PER_RUN and ISSUES_MAX_OPEN_PER_REPO must be at least 1")
+        return 1
+
+    with httpx.Client(verify=config.verify_ssl) as client:
+        dd = DefectDojoClient(
+            config.defectdojo_url,
+            config.defectdojo_token,
+            client=client,
+            timeout=config.http_timeout,
+        )
+        gh = GitHubIssuesClient(
+            config.github_api_url, token, client=client, timeout=config.http_timeout
+        )
+        try:
+            run_issue_push(
+                dd,
+                gh,
+                min_severity=config.issues_min_severity,
+                verified_only=config.issues_verified_only,
+                labels=config.issues_label_list(),
+                assignees=config.issues_assignee_list(),
+                mapped=product_map(config.issues_product_map),
+                max_per_run=config.issues_max_per_run,
+                max_open_per_repo=config.issues_max_open_per_repo,
+                site_url=config.dd_site_url,
+                log=log.info,
+            )
+        except httpx.HTTPError as exc:
+            log.error("failed to list DefectDojo products; aborting: %s", exc)
+            return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ponvara", description="Security finding bus.")
     parser.add_argument("--version", action="version", version=f"ponvara {__version__}")
@@ -110,6 +155,10 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("sync", help="Sync all Dependency-Track projects into DefectDojo (once).")
     sub.add_parser(
         "sync-github", help="Sync GitHub Advanced Security findings into DefectDojo (once)."
+    )
+    sub.add_parser(
+        "push-issues",
+        help="File GitHub issues for new DefectDojo findings and assign them (once).",
     )
     args = parser.parse_args(argv)
 
@@ -120,6 +169,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_dt_sync(config)
     if args.command == "sync-github":
         return _run_github_sync(config)
+    if args.command == "push-issues":
+        return _run_issue_push(config)
     return 1
 
 

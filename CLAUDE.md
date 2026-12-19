@@ -13,16 +13,18 @@ uv run --group docs mkdocs serve     # docs dev server
 uv run --group docs mkdocs build     # docs build (strict)
 ponvara sync                         # Dependency-Track → DefectDojo
 ponvara sync-github                  # GHAS → DefectDojo
+ponvara push-issues                  # DefectDojo findings → GitHub issues, assigned
 ```
 
 ## Architecture
 
-Two independent sync paths, no shared state between them:
+Two independent sync paths and the issue push, no shared state between them:
 
 - `sync.py`: `DependencyTrackClient.list_projects` → `export_findings` (FPF) → `DefectDojoClient.reimport_scan`
 - `sync_github.py`: `GitHubClient` (SARIF, Dependabot alerts, secret-scanning alerts) → transform to Generic Findings Import JSON → `DefectDojoClient.reimport_scan`
+- `push_issues.py`: `DefectDojoClient.open_findings` → dedupe by the issue's `ponvara:finding` marker → `GitHubIssuesClient.create_issue` (assigned) → note on the finding
 - `config.py`: single pydantic-settings `Config`; all env vars live here
-- `defectdojo.py` / `dependencytrack.py` / `github.py`: thin httpx clients, no business logic
+- `defectdojo.py` / `dependencytrack.py` / `github.py` / `github_issues.py`: thin httpx clients, no business logic
 
 Connectors read; sinks write; they never import each other. `src/ponvara/__main__.py` is the only CLI entry point.
 
