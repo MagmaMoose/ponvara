@@ -57,6 +57,8 @@ def test_open_findings_filters_and_follows_next():
     assert first["product_name"] == "o/r"
     assert first["active"] == "true" and first["false_p"] == "false"
     assert first["risk_accepted"] == "false" and first["verified"] == "true"
+    # Worst first, so the per-product cap trims the least severe findings.
+    assert first["o"] == "numerical_severity"
 
 
 def test_open_findings_without_verified_filter():

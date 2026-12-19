@@ -13,6 +13,9 @@ from ponvara import __version__
 FPF_SCAN_TYPE = "Dependency Track Finding Packaging Format (FPF) Export"
 
 _PAGE = 100
+# The most findings one product yields per run. They come worst first (numerical_severity
+# S0 = Critical), so a product past the cap loses its least severe findings, never a Critical.
+FINDINGS_LIMIT = 500
 _USER_AGENT = f"ponvara/{__version__} (+https://github.com/MagmaMoose/ponvara)"
 
 
@@ -112,14 +115,15 @@ class DefectDojoClient:
         return [str(p["name"]) for p in self._paginate("products/", {}, limit) if p.get("name")]
 
     def open_findings(
-        self, product_name: str, *, verified_only: bool, limit: int = 500
+        self, product_name: str, *, verified_only: bool, limit: int = FINDINGS_LIMIT
     ) -> list[dict]:
         """A product's findings that are active, not a false positive, not risk accepted and
         not a duplicate (and verified, when ``verified_only``). The filters are DefectDojo's;
         the caller checks them again so a server that ignores one cannot turn a dismissed
-        finding into an issue."""
+        finding into an issue. They come worst first, so ``limit`` trims the least severe."""
         params: dict[str, str | int] = {
             "product_name": product_name,
+            "o": "numerical_severity",
             "active": "true",
             "false_p": "false",
             "risk_accepted": "false",

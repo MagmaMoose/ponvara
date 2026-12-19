@@ -62,6 +62,8 @@ and write on every repository it files into. For each DefectDojo product whose n
 
 1. It reads the findings that are active, not a false positive, not risk accepted and not a
    duplicate, at `ISSUES_MIN_SEVERITY` or worse (verified too, with `ISSUES_VERIFIED_ONLY`).
+   It reads at most 500 findings per product, most severe first, and logs a warning when a
+   product reaches that cap, so a large product loses its least severe findings, never a Critical.
 2. It files them critical first, then oldest first.
 3. It skips a finding already filed. Each issue carries `<!-- ponvara:finding=<hash> -->` and the
    `ponvara` label, and open and closed issues both count, so a finding that was fixed or dismissed

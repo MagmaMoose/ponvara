@@ -243,3 +243,18 @@ def test_a_dropped_assignee_is_reported():
     assert any(
         "WARNING" in m and "ghost" in m and "nievah-bot" not in m.split("assignee")[1] for m in logs
     )
+
+
+def test_a_product_at_the_read_cap_is_reported():
+    from ponvara.defectdojo import FINDINGS_LIMIT
+
+    logs = []
+    raw = [_raw(i, severity="Low") for i in range(FINDINGS_LIMIT)]
+    _push(FakeDojo({"o/r": raw}), FakeIssues(), log=logs.append)
+    assert any("WARNING" in m and str(FINDINGS_LIMIT) in m for m in logs)
+
+
+def test_a_product_under_the_read_cap_says_nothing_about_it():
+    logs = []
+    _push(FakeDojo({"o/r": [_raw(1)]}), FakeIssues(), log=logs.append)
+    assert not any("most severe" in m for m in logs)

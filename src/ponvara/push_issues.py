@@ -25,6 +25,8 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
+from ponvara.defectdojo import FINDINGS_LIMIT
+
 #: Every issue the push files carries it; dedupe and the per-repo cap read it.
 ISSUE_LABEL = "ponvara"
 
@@ -249,6 +251,11 @@ def run_issue_push(
         owner, repo = _split(target)
         try:
             raw = dd.open_findings(product, verified_only=verified_only)
+            if len(raw) >= FINDINGS_LIMIT:
+                log(
+                    f"[{product}] WARNING {FINDINGS_LIMIT}+ open findings; only the "
+                    f"{FINDINGS_LIMIT} most severe were read this run"
+                )
             findings = ordered(
                 (f for r in raw if (f := parse_finding(r, product, verified_only=verified_only))),
                 min_severity=min_severity,
