@@ -24,7 +24,7 @@ from ponvara.defectdojo import DefectDojoClient
 from ponvara.dependencytrack import DependencyTrackClient
 from ponvara.github import GitHubClient
 from ponvara.github_issues import GitHubIssuesClient
-from ponvara.push_issues import product_map, run_issue_push
+from ponvara.push_issues import SEVERITIES, product_map, run_issue_push, valid_severity
 from ponvara.sync import run_sync
 from ponvara.sync_github import run_github_sync
 
@@ -113,6 +113,13 @@ def _run_issue_push(config: Config) -> int:
         return 1
     if not config.defectdojo_token:
         log.error("DEFECTDOJO_TOKEN is empty; aborting")
+        return 1
+    if not valid_severity(config.issues_min_severity):
+        log.error(
+            "ISSUES_MIN_SEVERITY %r is not one of %s; aborting",
+            config.issues_min_severity,
+            ", ".join(SEVERITIES),
+        )
         return 1
     if config.issues_max_per_run < 1 or config.issues_max_open_per_repo < 1:
         log.error("ISSUES_MAX_PER_RUN and ISSUES_MAX_OPEN_PER_REPO must be at least 1")

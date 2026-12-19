@@ -17,3 +17,12 @@ def test_config_reads_urls_from_env(monkeypatch):
     monkeypatch.setenv("DEFECTDOJO_TOKEN", "t")
     monkeypatch.setenv("DEFECTDOJO_URL", "https://dd.example.com")
     assert Config().defectdojo_url == "https://dd.example.com"
+
+
+def test_push_issues_refuses_an_unknown_severity(monkeypatch):
+    from ponvara.__main__ import main
+
+    monkeypatch.setenv("ISSUES_GITHUB_TOKEN", "g")
+    monkeypatch.setenv("DEFECTDOJO_TOKEN", "t")
+    monkeypatch.setenv("ISSUES_MIN_SEVERITY", "Hgh")
+    assert main(["push-issues"]) == 1

@@ -143,13 +143,22 @@ def ordered(findings: Iterable[Finding], *, min_severity: str) -> list[Finding]:
     return sorted(kept, key=lambda f: (severity_rank(f.severity), f.date or "9999", f.id))
 
 
+def _inert(text: str) -> str:
+    """Scanner text with HTML comments defused, so it can never carry a ``ponvara:`` marker."""
+    return (text or "").replace("<!--", "&lt;!--")
+
+
 def filed_keys(issues: Iterable[Mapping]) -> set[str]:
-    """The finding keys already filed, read from the issues' markers (open and closed)."""
-    return {
-        m.group(1).lower()
-        for issue in issues
-        if (m := _FINDING_MARKER.search(str(issue.get("body") or "")))
-    }
+    """The finding keys already filed, read from the issues' markers (open and closed).
+
+    The real markers are appended last, so the LAST one counts: a marker that reached the
+    body through someone else's text (or an issue edited by hand) cannot take its place."""
+    keys: set[str] = set()
+    for issue in issues:
+        found = _FINDING_MARKER.findall(str(issue.get("body") or ""))
+        if found:
+            keys.add(found[-1].lower())
+    return keys
 
 
 def open_count(issues: Iterable[Mapping]) -> int:
@@ -165,12 +174,12 @@ def issue_body(finding: Finding, *, site_url: str) -> str:
     """What the filed issue says. The scanner's own text is quoted as data, not instructions."""
 
     def quoted(text: str) -> str:
-        text = (text or "").strip()[:4000]
+        text = _inert((text or "").strip()[:4000])
         return "\n".join(f"> {line}" for line in text.splitlines()) or "> (none given)"
 
-    facts = [f"**Severity:** {finding.severity or 'unknown'}"]
+    facts = [f"**Severity:** {_inert(finding.severity) or 'unknown'}"]
     if finding.file_path:
-        where = f"`{finding.file_path}`" + (f" line {finding.line}" if finding.line else "")
+        where = f"`{_inert(finding.file_path)}`" + (f" line {finding.line}" if finding.line else "")
         facts.append(f"**Where:** {where}")
     if finding.cwe:
         facts.append(
@@ -203,6 +212,10 @@ def _split(full_name: str) -> tuple[str, str]:
     return owner, repo
 
 
+def valid_severity(value: str) -> bool:
+    return (value or "").strip().lower() in SEVERITIES
+
+
 def run_issue_push(
     dd: _Dojo,
     gh: _Issues,
@@ -218,6 +231,9 @@ def run_issue_push(
     log: Callable[[str], None] = print,
 ) -> PushSummary:
     """File one GitHub issue per new finding, within the caps."""
+    if not valid_severity(min_severity):
+        # An unknown floor would rank below "info" and file everything: fail closed.
+        raise ValueError(f"unknown minimum severity {min_severity!r}")
     products = dd.product_names()  # a failure here is fatal — let it raise
     all_labels = [ISSUE_LABEL, *(lbl for lbl in labels if lbl and lbl != ISSUE_LABEL)]
     filed = skipped = considered = 0
@@ -270,6 +286,12 @@ def run_issue_push(
             room -= 1
             url = issue.get("html_url") or ""
             log(f"[{product}] finding {finding.id} -> {url}")
+            got = {str(a.get("login", "")).lower() for a in issue.get("assignees") or ()}
+            missing = [a for a in assignees if a.lower() not in got]
+            if missing:
+                # GitHub drops a login it cannot assign without an error: say so, since an
+                # unassigned issue is one nobody is asked to fix.
+                log(f"[{product}] WARNING {url} filed without assignee(s) {', '.join(missing)}")
             try:
                 dd.add_note(finding.id, f"Ponvara filed {url} for this finding.")
             except Exception as exc:  # the issue stands; the note is a convenience

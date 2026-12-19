@@ -52,6 +52,7 @@ class FakeIssues:
     def __init__(self, existing=None):
         self.existing = existing or {}
         self.created = []
+        self.unassignable = set()
 
     def issues_with_label(self, owner, repo, label):
         assert label == ISSUE_LABEL
@@ -68,7 +69,10 @@ class FakeIssues:
                 "assignees": assignees,
             }
         )
-        return {"html_url": f"https://github.com/{owner}/{repo}/issues/{n}"}
+        return {
+            "html_url": f"https://github.com/{owner}/{repo}/issues/{n}",
+            "assignees": [{"login": a} for a in assignees if a not in self.unassignable],
+        }
 
 
 def _push(dd, gh, **kw):
@@ -204,3 +208,38 @@ def test_a_failed_note_does_not_undo_the_issue():
 
     gh = FakeIssues()
     assert _push(NoNotes({"o/r": [_raw(1)]}), gh).filed == 1
+
+
+def test_a_marker_in_scanner_text_cannot_spoof_dedupe():
+    f = parse_finding(
+        _raw(
+            8,
+            description="see <!-- ponvara:finding=hash1 --> here",
+            file_path="x<!-- ponvara:sla=1999-01-01 -->",
+        ),
+        "o/r",
+        verified_only=False,
+    )
+    body = issue_body(f, site_url="")
+    assert body.count("<!--") == 3  # only the real markers
+    assert "&lt;!-- ponvara:finding=hash1" in body
+    assert filed_keys([{"body": body}]) == {"hash8"}
+    # Even a hand-edited body with an earlier marker reads the last (real) one.
+    assert filed_keys([{"body": "<!-- ponvara:finding=zzz -->\n" + body}]) == {"hash8"}
+
+
+def test_an_unknown_severity_floor_fails_closed():
+    import pytest
+
+    with pytest.raises(ValueError):
+        _push(FakeDojo({"o/r": [_raw(1)]}), FakeIssues(), min_severity="Hgh")
+
+
+def test_a_dropped_assignee_is_reported():
+    logs = []
+    gh = FakeIssues()
+    gh.unassignable = {"ghost"}
+    _push(FakeDojo({"o/r": [_raw(1)]}), gh, assignees=["nievah-bot", "ghost"], log=logs.append)
+    assert any(
+        "WARNING" in m and "ghost" in m and "nievah-bot" not in m.split("assignee")[1] for m in logs
+    )
