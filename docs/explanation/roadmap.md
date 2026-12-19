@@ -7,9 +7,10 @@ another file in this repository, that file is wrong.
 
 ## Where it is now
 
-Phase 1: Dependency-Track and GitHub Advanced Security syncs to DefectDojo, ported off
-the Django ORM onto the DefectDojo REST API. Shipping as a Helm chart with two CronJobs
-(Dependency-Track sync and GitHub Advanced Security sync) plus ExternalSecrets.
+Phase 2: Dependency-Track and GitHub Advanced Security syncs to DefectDojo over the REST
+API, plus the GitHub-issue push. Shipping as a Helm chart with three CronJobs
+(Dependency-Track sync, GitHub Advanced Security sync, issue push; the last two off by
+default) plus ExternalSecrets.
 
 ## Implemented
 
@@ -21,9 +22,18 @@ the Django ORM onto the DefectDojo REST API. Shipping as a Helm chart with two C
 - Configuration via environment variables (pydantic-settings)
 - Helm chart with CronJob templates for both Dependency-Track and GitHub Advanced Security syncs
 
+**GitHub-issue push (Phase 2):**
+
+- `ponvara push-issues`: one issue per new finding at a severity floor, assigned to the fixer
+- Stateless dedupe through a marker on the issue (open and closed issues count), plus a note on
+  the finding
+- Per-repository and per-run caps, a product-to-repository map, the SLA date on the issue
+
 **Next phases (TODO):**
 
-- Phase 2: Zero-touch GitHub-issue push for High/Critical findings (tag-based dedup in DefectDojo)
+- Close an issue when its finding goes inactive before the fix lands; note the fix pull request on
+  the finding
+- More than one GitHub host per run, and a GitHub App token instead of a personal token
 - Phase 3: Long-lived FastAPI + APScheduler service with `/metrics`, `/sync/{source}` endpoints
 - Phase 4: SonarQube connector and generalized source plugin architecture
 
@@ -36,7 +46,7 @@ Full detail (risk + reversibility columns) in [`../DESIGN.md`](../DESIGN.md).
 | --- | --- | --- |
 | **0. Lift-and-shift** | New repo; move `sync.py` verbatim; add tests around the pure bits (target parsing, severity floor, issue body). Still the DefectDojo-image CronJob, still deployed from infra. | ✅ DONE |
 | **1. Slim the image + GHAS** | Provision a `ponvara` DefectDojo API token (OCI Vault); replace the ORM token-mint with it; switch to `python:3.12-slim`. Add GitHub Advanced Security sync (code scanning, Dependabot, secret scanning). | ✅ DONE |
-| **2. GitHub-issue push** | Implement zero-touch GitHub-issue push for High/Critical findings. Requires DefectDojo findings query and tag-based state tracking. Now fully version-decoupled. | 📋 TODO |
+| **2. GitHub-issue push** | `ponvara push-issues`: one issue per new finding at a severity floor, assigned to the fixer, deduplicated by a marker on the issue. | ✅ DONE |
 | **3. Long-lived service** | Convert to the FastAPI + APScheduler Deployment; add `/metrics`, `/sync/{source}`, ServiceMonitor; Helm chart; Flux app dir. Retire the infra CronJobs/ConfigMaps. | 📋 TODO |
 | **4. Generalize** | Fold SonarQube in as a connector; document how a new source plugs in. Point future non-native sources here; leave native-parser tools pushing straight to DefectDojo. | 📋 TODO |
 
@@ -51,12 +61,11 @@ Unresolved questions for future phases. Each should become an ADR with
 
 Tracked in [`../DESIGN.md § Open decisions`](../DESIGN.md#6-open-decisions):
 
-1. **Tag-based dedup for GitHub push** (Phase 2). Recommended: validate that
-   `reimport-scan` preserves finding tags so GitHub-issue dedup can use them; fall back to
-   finding hash if reimport recreates findings.
+1. **Dedup for GitHub push** (Phase 2): resolved. The finding's hash rides a marker on the
+   issue itself, so dedup does not depend on `reimport-scan` keeping tags.
 2. **Deployment vs CronJob-from-own-image** (Phase 3): "long-lived backend" points to
    **Deployment**; the chart supports both.
-3. **Dedup state** (Phase 2): stateless via DefectDojo tags (recommended) vs a tiny
-   service-owned Postgres (only if cross-source correlation/SLA is tracked here).
+3. **Dedup state** (Phase 2): resolved as stateless. The issue marker is the record, and a
+   DefectDojo note links the finding to its issue.
 4. **Scope beyond Phase 1**: confirmed, Phase 2 adds GitHub-issue push, Phase 3 adds
    long-lived service, Phase 4 adds SonarQube connector and generalization.

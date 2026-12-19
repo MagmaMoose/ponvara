@@ -34,3 +34,63 @@ def test_reimport_raises_on_http_error():
     dd = DefectDojoClient("http://dd", "tok", client=client)
     with pytest.raises(httpx.HTTPStatusError):
         dd.reimport_fpf(product_name="x", product_type="t", engagement="e", fpf_bytes=b"{}")
+
+
+def test_open_findings_filters_and_follows_next():
+    calls = []
+
+    def handler(request):
+        calls.append(request.url)
+        if request.url.params.get("offset") == "100":
+            return httpx.Response(200, json={"results": [{"id": 2}], "next": None})
+        return httpx.Response(
+            200,
+            json={"results": [{"id": 1}], "next": "https://dd/api/v2/findings/?offset=100"},
+        )
+
+    dd = DefectDojoClient(
+        "https://dd", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    out = dd.open_findings("o/r", verified_only=True)
+    assert [f["id"] for f in out] == [1, 2]
+    first = calls[0].params
+    assert first["product_name"] == "o/r"
+    assert first["active"] == "true" and first["false_p"] == "false"
+    assert first["risk_accepted"] == "false" and first["verified"] == "true"
+    # Worst first, so the per-product cap trims the least severe findings.
+    assert first["o"] == "numerical_severity"
+
+
+def test_open_findings_without_verified_filter():
+    seen = {}
+
+    def handler(request):
+        seen["params"] = request.url.params
+        return httpx.Response(200, json={"results": [], "next": None})
+
+    dd = DefectDojoClient(
+        "https://dd", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    dd.open_findings("o/r", verified_only=False)
+    assert "verified" not in seen["params"]
+
+
+def test_product_names_and_add_note():
+    seen = {}
+
+    def handler(request):
+        if request.url.path == "/api/v2/products/":
+            return httpx.Response(
+                200, json={"results": [{"name": "a/b"}, {"name": ""}], "next": None}
+            )
+        seen["path"] = request.url.path
+        seen["body"] = request.content
+        return httpx.Response(201, json={})
+
+    dd = DefectDojoClient(
+        "https://dd", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    assert dd.product_names() == ["a/b"]
+    dd.add_note(7, "filed")
+    assert seen["path"] == "/api/v2/findings/7/notes/"
+    assert b"filed" in seen["body"]

@@ -48,6 +48,40 @@ Exit codes:
 - `1`: setup or fatal error (missing token, no repos configured, or the organization's repository
   list cannot be fetched)
 
+### ponvara push-issues
+
+Files a GitHub issue for each new DefectDojo finding and assigns it to whoever fixes it.
+
+```bash
+ponvara push-issues
+```
+
+Requires `DEFECTDOJO_TOKEN` and `ISSUES_GITHUB_TOKEN` (or `GITHUB_TOKEN`), a token with Issues read
+and write on every repository it files into. For each DefectDojo product whose name is a GitHub
+`owner/repo` (every product `sync-github` creates is), or that `ISSUES_PRODUCT_MAP` maps to one:
+
+1. It reads the findings that are active, not a false positive, not risk accepted and not a
+   duplicate, at `ISSUES_MIN_SEVERITY` or worse (verified too, with `ISSUES_VERIFIED_ONLY`).
+   It reads at most 500 findings per product, most severe first, and logs a warning when a
+   product reaches that cap, so a large product loses its least severe findings, never a Critical.
+2. It files them critical first, then oldest first.
+3. It skips a finding already filed. Each issue carries `<!-- ponvara:finding=<hash> -->` and the
+   `ponvara` label, and open and closed issues both count, so a finding that was fixed or dismissed
+   is never filed again.
+4. It stops at `ISSUES_MAX_OPEN_PER_REPO` open Ponvara issues on a repository and at
+   `ISSUES_MAX_PER_RUN` new issues in one run.
+5. It assigns each issue to `ISSUES_ASSIGNEES` and adds a note with the issue's link to the finding.
+
+The issue quotes the scanner's description and mitigation as data, gives the severity, file, CWE
+and DefectDojo link, and carries the finding's SLA date as `<!-- ponvara:sla=YYYY-MM-DD -->` so the
+assignee can see the deadline without reading DefectDojo. Products that map to no repository are
+left alone. A product or finding that fails is logged and skipped.
+
+Exit codes:
+
+- `0`: success, including skipped products or findings
+- `1`: setup or fatal error (missing token, a cap below 1, or the product list cannot be fetched)
+
 ### Global options
 
 ```bash
