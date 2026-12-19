@@ -96,7 +96,14 @@ that the pods read.
 - **Default:** Every 6 hours (`0 */6 * * *`)
 - **Why:** GitHub advanced security doesn't change as rapidly; 6 hours reduces API quota pressure.
 
-Both are configurable via `schedule` (Dependency-Track) and `github.schedule` (GitHub) in `values.yaml`.
+### GitHub-issue push
+
+- **Default:** Off. With `issues.enabled`, every hour at `:30` (`30 * * * *`)
+- **Why:** After the syncs, so a new finding is filed within the hour. The caps (`issues.maxPerRun`,
+  `issues.maxOpenPerRepo`) bound each run, and the token comes from `issuesGithubTokenRef`.
+
+All three are configurable via `schedule`, `github.schedule` and `issues.schedule` in
+`values.yaml`.
 
 ## Rollback
 

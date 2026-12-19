@@ -45,11 +45,11 @@ def test_open_findings_filters_and_follows_next():
             return httpx.Response(200, json={"results": [{"id": 2}], "next": None})
         return httpx.Response(
             200,
-            json={"results": [{"id": 1}], "next": "http://dd/api/v2/findings/?offset=100"},
+            json={"results": [{"id": 1}], "next": "https://dd/api/v2/findings/?offset=100"},
         )
 
     dd = DefectDojoClient(
-        "http://dd", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
+        "https://dd", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
     )
     out = dd.open_findings("o/r", verified_only=True)
     assert [f["id"] for f in out] == [1, 2]
@@ -67,7 +67,7 @@ def test_open_findings_without_verified_filter():
         return httpx.Response(200, json={"results": [], "next": None})
 
     dd = DefectDojoClient(
-        "http://dd", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
+        "https://dd", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
     )
     dd.open_findings("o/r", verified_only=False)
     assert "verified" not in seen["params"]
@@ -86,7 +86,7 @@ def test_product_names_and_add_note():
         return httpx.Response(201, json={})
 
     dd = DefectDojoClient(
-        "http://dd", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
+        "https://dd", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
     )
     assert dd.product_names() == ["a/b"]
     dd.add_note(7, "filed")
