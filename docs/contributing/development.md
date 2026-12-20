@@ -31,15 +31,20 @@ Tests mock all HTTP clients, so no external services are required. The test suit
 - Configuration loading
 - Dependency-Track and DefectDojo client behavior
 - GitHub Advanced Security client behavior
+- GitHub Issues client behavior and the issue push (filters, ordering, caps, markers)
 - End-to-end sync logic
+
+On a pull request the same suite runs under [Brimyr](../integrations/brimyr.md), which also
+measures coverage of the lines you changed.
 
 ## Linting and type checking
 
 The project uses **Ruff** for linting and formatting:
 
 ```bash
-uv run ruff check src tests          # lint
-uv run ruff format src tests         # auto-format
+uv run ruff check .                  # lint
+uv run ruff format --check .         # format check
+uv run ruff format .                 # auto-format
 ```
 
 All code must pass linting before PR.
@@ -87,8 +92,9 @@ To test against actual Dependency-Track and DefectDojo instances:
    uv run ponvara sync-github
    ```
 
-⚠️ This will create/update products and findings in your DefectDojo instance. Use a dev or staging
-instance for testing.
+!!! warning "This writes to DefectDojo"
+    It creates or updates products and findings in your DefectDojo instance. Use a dev or staging
+    instance for testing.
 
 ## Code structure
 
@@ -96,10 +102,24 @@ instance for testing.
 - `src/ponvara/config.py`: environment variable loading (pydantic-settings)
 - `src/ponvara/defectdojo.py`: DefectDojo REST API client
 - `src/ponvara/dependencytrack.py`: Dependency-Track API client
-- `src/ponvara/github.py`: GitHub API client
+- `src/ponvara/github.py`: GitHub Advanced Security client (reads alerts)
+- `src/ponvara/github_issues.py`: GitHub Issues client (lists and creates issues)
 - `src/ponvara/sync.py`: core logic for Dependency-Track sync
 - `src/ponvara/sync_github.py`: core logic for GitHub Advanced Security sync
+- `src/ponvara/push_issues.py`: core logic for the issue push
 - `tests/`: test suite with mocked HTTP responses
+
+## Docs
+
+Build the site the way the docs check does:
+
+```bash
+uv run --group docs mkdocs build --strict
+```
+
+Public behaviour, configuration or setup changes go into `docs/` in the same pull request, and a
+change to what Ponvara can do goes into `capability.json` too. The docs workflow is described on
+the [Tremvok](../integrations/tremvok.md) page.
 
 ## Contributing
 

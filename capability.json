@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "repo": "ponvara",
+  "private": false,
+  "file_issues_at": "MagmaMoose/ponvara",
+  "action": {
+    "kind": "service"
+  },
+  "capabilities": [
+    {
+      "id": "dependency-track-to-defectdojo",
+      "summary": "A scheduled Kubernetes CronJob that exports every active Dependency-Track project's findings (FPF) and reimports them into DefectDojo, one product per project name.",
+      "ecosystems": ["dependency-track", "defectdojo", "kubernetes", "helm"],
+      "inputs": [
+        "DTRACK_API_URL",
+        "DTRACK_API_KEY",
+        "DEFECTDOJO_URL",
+        "DEFECTDOJO_TOKEN",
+        "DD_PRODUCT_TYPE",
+        "DD_ENGAGEMENT"
+      ],
+      "excludes": [
+        "it runs no scanner and uploads no SBOM: Chargate and Diatreme put the BOMs into Dependency-Track",
+        "inactive Dependency-Track projects are skipped",
+        "the project version is not part of the DefectDojo product name, so every version of a project lands in one product and engagement",
+        "it does not read Dependency-Track project tags such as repo:<name>, so it cannot group a repository's projects",
+        "schedule only: no webhook, no on-demand API, no metrics or health endpoint",
+        "it is a centrally run service, not a GitHub Action or per-repository workflow"
+      ],
+      "doc": "docs/architecture/overview.md"
+    },
+    {
+      "id": "github-security-alerts-to-defectdojo",
+      "summary": "A scheduled CronJob that copies GitHub Advanced Security code scanning (SARIF), open Dependabot alerts and open secret scanning alerts into DefectDojo, one product per owner/repo.",
+      "ecosystems": ["github-advanced-security", "sarif", "defectdojo", "kubernetes", "helm"],
+      "inputs": [
+        "GITHUB_API_URL",
+        "GITHUB_TOKEN",
+        "GITHUB_REPOS",
+        "GITHUB_ORG",
+        "DD_GITHUB_PRODUCT_TYPE",
+        "DD_GITHUB_ENGAGEMENT"
+      ],
+      "excludes": [
+        "code scanning imports only the single newest analysis in the repository, whatever tool or branch produced it, including a pull request's",
+        "closed or dismissed Dependabot and secret scanning alerts are not sent",
+        "secret scanning alerts are always imported at severity High",
+        "one GitHub host per run; a feed GitHub answers with 403 or 404 is skipped as empty",
+        "it does not enable GitHub Advanced Security features; they must already be on in each repository"
+      ],
+      "doc": "docs/guides/sync-github-advanced-security.md"
+    },
+    {
+      "id": "security-findings-to-github-issues",
+      "summary": "A scheduled CronJob that files one GitHub issue per new DefectDojo finding at a severity floor, in the repository its product maps to, labelled ponvara with finding and SLA markers, assigned to a person or an agent such as Nievah.",
+      "ecosystems": ["defectdojo", "github-issues", "kubernetes", "helm"],
+      "inputs": [
+        "ISSUES_GITHUB_TOKEN",
+        "ISSUES_MIN_SEVERITY",
+        "ISSUES_VERIFIED_ONLY",
+        "ISSUES_ASSIGNEES",
+        "ISSUES_LABELS",
+        "ISSUES_PRODUCT_MAP",
+        "ISSUES_REPOS",
+        "ISSUES_MAX_PER_RUN",
+        "ISSUES_MAX_OPEN_PER_REPO",
+        "DD_SITE_URL"
+      ],
+      "excludes": [
+        "it files and assigns; it does not fix the finding or open a pull request (Nievah or a person does)",
+        "it does not close an issue when its finding goes inactive, and does not note the fix pull request on the finding",
+        "products not named owner/repo (Chargate's bare repository name, Diatreme's '<image> (image)' projects, Draventis target names) are ignored unless ISSUES_PRODUCT_MAP maps them",
+        "at most 500 open findings per product are read per run, most severe first",
+        "one GitHub host per run, with a token rather than a GitHub App",
+        "a finding whose issue was closed is never filed again while DefectDojo keeps the same hash"
+      ],
+      "doc": "docs/guides/file-issues-for-findings.md"
+    }
+  ]
+}

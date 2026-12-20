@@ -5,6 +5,11 @@
 **Status:** Phase 2 complete (REST syncs plus the GitHub-issue push, `ponvara push-issues`) ·
 **Date:** 2026-08-27
 
+!!! note "This is the original design"
+    It records what Ponvara was meant to become and why. Where it differs from what's built,
+    the code wins: see [Architecture](architecture/overview.md) for what runs today and the
+    [roadmap](explanation/roadmap.md) for what's still planned.
+
 Promote the in-cluster `dt-defectdojo-sync` CronJob (and its SonarQube sibling) into
 its own repo, container, and Helm chart (a long-lived, tested, versioned backend
 deployed separately via Flux) and generalize it into a **finding bus**. Scope is
@@ -138,8 +143,9 @@ ponvara/
 > **Phase 1 status.** Complete. The repo contains the connector modules (Dependency-Track,
 > GitHub Advanced Security, DefectDojo), full test coverage (pure connectors, HTTP-mocked),
 > configuration management, CLI (sync + sync-github commands), and the Helm chart
-> (CronJob deployments). Dockerfile and GitHub Actions workflows are in place. Phase 2+
-> work (GitHub-issue push, long-lived service, generalization) remains future.
+> (CronJob deployments). Dockerfile and GitHub Actions workflows are in place. Phase 2 added
+> `github_issues.py` and `push_issues.py`; the long-lived service and generalization are
+> not built.
 
 ### Runtime shape: long-lived Deployment
 
@@ -218,8 +224,8 @@ rewrites the chart tag on publish. External GitHub Actions are **SHA-pinned** wi
 | **0. Lift-and-shift** | New repo; move `sync.py` verbatim; add tests around the pure bits (target parsing, severity floor, issue body). Still the DefectDojo-image CronJob, still deployed from infra. | ✅ DONE | none | trivially |
 | **1. Slim the image** | Provision a `ponvara` DefectDojo API token (OCI Vault); replace ORM token-mint with it; switch to `python:3.12-slim`. Add GitHub Advanced Security sync (GHAS code scanning, Dependabot, secret scanning). | ✅ DONE | low | keep old CronJob until green |
 | **2. GitHub-issue push** | `ponvara push-issues`: issues for findings at a severity floor, assigned to the fixer, deduplicated by a marker on the issue rather than DefectDojo tags. | ✅ DONE | med (verify tag/note dedupe survives reimport) | run both in parallel one cycle |
-| **3. Long-lived service** | Convert to the FastAPI+APScheduler Deployment; add `/metrics`, `/sync/{source}`, ServiceMonitor; Helm chart; Flux app dir. Retire the infra CronJobs/ConfigMaps. | 📋 TODO | med | Flux rollback |
-| **4. Generalize** | Fold SonarQube in as a connector; document how a new source plugs in. Point future non-native sources (e.g. a bespoke DAST result shape) here; leave native-parser tools (Trivy Operator, Prowler, ZAP, Nuclei) pushing straight to DefectDojo. | 📋 TODO | low | per-connector toggle |
+| **3. Long-lived service** | Convert to the FastAPI+APScheduler Deployment; add `/metrics`, `/sync/{source}`, ServiceMonitor; Helm chart; Flux app dir. Retire the infra CronJobs/ConfigMaps. | 📋 Not started | med | Flux rollback |
+| **4. Generalize** | Fold SonarQube in as a connector; document how a new source plugs in. Point future non-native sources (e.g. a bespoke DAST result shape) here; leave native-parser tools (Trivy Operator, Prowler, ZAP, Nuclei) pushing straight to DefectDojo. | 📋 Not started | low | per-connector toggle |
 
 You can stop after Phase 1 or 2 and already have a tested, reviewable, slim,
 version-decoupled job: most of the value is there. Phases 3-4 deliver the "long-lived
@@ -235,14 +241,13 @@ backend" and the reuse.
    MagmaMoose org). Chosen. ✅ Resolved.
 2. **REST API** (Phase 1 decision): chosen **yes**, enabling slim image and version-decoupling
    from DefectDojo. Phase 1 confirmed this works. ✅ Resolved.
-3. **Tag/note-based dedupe for GitHub-issue push** (Phase 2): recommended **yes**. Must
-   validate that **`reimport-scan` preserves finding tags** (if reimport recreates findings,
-   fall back to stable finding hash instead).
+3. **Tag/note-based dedupe for GitHub-issue push** (Phase 2): resolved differently. The
+   finding's hash rides a marker on the issue itself, so dedupe doesn't depend on
+   `reimport-scan` keeping tags. A note on the finding links it to its issue. ✅ Resolved.
 4. **Deployment vs CronJob-from-own-image** (Phase 3): "long-lived backend" means **Deployment**.
    The chart supports both, so this is reversible.
-5. **Dedup state for phase 2+:** Stateless via DefectDojo tags (recommended) vs a tiny
-   CNPG Postgres the service owns (needed only if cross-source correlation/SLA is tracked
-   here later).
+5. **Dedup state for phase 2+:** resolved as stateless. The issue marker is the record;
+   no database. ✅ Resolved.
 
 ---
 

@@ -1,148 +1,119 @@
-# Deployment
+# Helm chart
 
-<!-- sources: charts/ponvara/values.yaml, charts/ponvara/templates/ -->
+<!-- sources: charts/ponvara/values.yaml, charts/ponvara/templates/, charts/ponvara/Chart.yaml -->
 
-Ponvara is deployed as Kubernetes CronJobs via a Helm chart. Phase 1 runs two scheduled one-shot
-commands; future phases will add a long-lived FastAPI service.
+Ponvara deploys as Kubernetes CronJobs from the chart in `charts/ponvara`. The chart isn't
+published to a Helm repository, so you install it from a checkout of this repository. The steps
+are in [Installation](../getting-started/installation.md).
 
-## Helm chart overview
+## What the chart creates
 
-The chart creates:
+| Resource | Name | Created when | Runs |
+| --- | --- | --- | --- |
+| CronJob | `ponvara` | `dependencyTrack.enabled` (default `true`) | `ponvara sync`, at `schedule` |
+| CronJob | `ponvara-github` | `github.enabled` (default `false`) | `ponvara sync-github`, at `github.schedule` |
+| CronJob | `ponvara-issues` | `issues.enabled` (default `false`) | `ponvara push-issues`, at `issues.schedule` |
+| ExternalSecret | `ponvara` | `externalSecrets.enabled` (default `true`) | fills Secret `ponvara` from OCI Vault |
 
-- **CronJob** for `ponvara sync` (Dependency-Track → DefectDojo), scheduled hourly.
-- **CronJob** for `ponvara sync-github` (GitHub Advanced Security → DefectDojo), scheduled every 6
-  hours (optional, disabled by default).
-- **ExternalSecret** to materialize API keys from OCI Vault into environment variables.
+The names above assume the release is called `ponvara`. They come from the chart name, or
+`fullnameOverride` when set, not from the release name.
 
-## Configuration
+Every CronJob uses `concurrencyPolicy`, `startingDeadlineSeconds: 300`, keeps 3 successful and 3
+failed Jobs, uses `backoffLimit` and `activeDeadlineSeconds`, runs with
+`restartPolicy: Never` and `automountServiceAccountToken: false`, and reads its tokens from
+Secret `ponvara`.
 
-Key Helm values:
+## Values
 
-```yaml
-image:
-  repository: ghcr.io/magmamoose/ponvara
-  tag: "" # defaults to Chart.appVersion
-  pullPolicy: IfNotPresent
+| Value | Default | Description |
+| --- | --- | --- |
+| `nameOverride` | `""` | Overrides the `app.kubernetes.io/name` label. |
+| `fullnameOverride` | `""` | Overrides the resource name prefix (default `ponvara`). |
+| `image.repository` | `ghcr.io/magmamoose/ponvara` | Container image. |
+| `image.tag` | `""` | Image tag. Empty means the chart's `appVersion` (`0.1.0`), which isn't a published tag, so set this to a release tag such as `v0.0.49`. |
+| `image.pullPolicy` | `IfNotPresent` | Image pull policy. |
+| `schedule` | `"0 * * * *"` | Cron schedule of the Dependency-Track sync (hourly). |
+| `concurrencyPolicy` | `Forbid` | Shared by all CronJobs: a run never overlaps the previous one. |
+| `backoffLimit` | `1` | Shared: a failed pod is retried once. |
+| `activeDeadlineSeconds` | `1800` | Shared: a Job running longer than 30 minutes is stopped. |
+| `dependencyTrack.enabled` | `true` | `false` leaves out the Dependency-Track sync CronJob, for a cluster where another job already feeds DefectDojo from Dependency-Track. |
+| `dependencyTrack.url` | `http://dependency-track-api-server.security.svc.cluster.local:8080` | Sets `DTRACK_API_URL`. |
+| `defectDojo.url` | `http://defectdojo-django.security.svc.cluster.local` | Sets `DEFECTDOJO_URL` for every CronJob. |
+| `defectDojo.productType` | `Dependency-Track` | Sets `DD_PRODUCT_TYPE`. |
+| `defectDojo.engagement` | `Dependency Track` | Sets `DD_ENGAGEMENT`. |
+| `github.enabled` | `false` | Adds the GitHub Advanced Security sync CronJob and its token. |
+| `github.schedule` | `"0 */6 * * *"` | Every 6 hours. |
+| `github.apiUrl` | `https://api.github.com` | Sets `GITHUB_API_URL` for the GitHub sync. |
+| `github.repos` | `""` | Sets `GITHUB_REPOS`. |
+| `github.org` | `""` | Sets `GITHUB_ORG`. |
+| `github.productType` | `GitHub Advanced Security` | Sets `DD_GITHUB_PRODUCT_TYPE`. |
+| `github.engagement` | `GHAS` | Sets `DD_GITHUB_ENGAGEMENT`. |
+| `issues.enabled` | `false` | Adds the issue push CronJob and its token. |
+| `issues.schedule` | `"30 * * * *"` | Hourly at `:30`, after the syncs. |
+| `issues.apiUrl` | `https://api.github.com` | Sets `GITHUB_API_URL` for the issue push. |
+| `issues.minSeverity` | `High` | Sets `ISSUES_MIN_SEVERITY`. |
+| `issues.verifiedOnly` | `false` | Sets `ISSUES_VERIFIED_ONLY`. |
+| `issues.assignees` | `""` | Sets `ISSUES_ASSIGNEES`. |
+| `issues.labels` | `security` | Sets `ISSUES_LABELS`. |
+| `issues.productMap` | `""` | Sets `ISSUES_PRODUCT_MAP`. |
+| `issues.repos` | `""` | Sets `ISSUES_REPOS`. |
+| `issues.maxPerRun` | `20` | Sets `ISSUES_MAX_PER_RUN`. |
+| `issues.maxOpenPerRepo` | `5` | Sets `ISSUES_MAX_OPEN_PER_REPO`. |
+| `issues.siteUrl` | `https://defectdojo.magmamoose.com` | Sets `DD_SITE_URL`. Point it at your own DefectDojo. |
+| `externalSecrets.enabled` | `true` | Creates the ExternalSecret. With `false`, create Secret `ponvara` yourself. |
+| `externalSecrets.store` | `oci-vault` | Secret store name. |
+| `externalSecrets.storeKind` | `ClusterSecretStore` | Secret store kind. |
+| `externalSecrets.refreshInterval` | `"1h"` | How often the Secret is refreshed from the store. |
+| `externalSecrets.dtrackApiKeyRef` | `dependency-track-api-key` | Store key for `DTRACK_API_KEY`. Always requested. |
+| `externalSecrets.defectDojoTokenRef` | `ponvara-dd-token` | Store key for `DEFECTDOJO_TOKEN`. Always requested. |
+| `externalSecrets.githubTokenRef` | `ponvara-github-token` | Store key for `GITHUB_TOKEN`, requested only with `github.enabled`. |
+| `externalSecrets.issuesGithubTokenRef` | `ponvara-issues-github-token` | Store key for `ISSUES_GITHUB_TOKEN`, requested only with `issues.enabled`. |
+| `nodeSelector` | `node-role.kubernetes.io/worker: ""` | Where the pods run. |
+| `resources` | requests `cpu: 50m`, `memory: 128Mi`; limits `memory: 256Mi` | No CPU limit, on purpose. |
+| `podSecurityContext` | `runAsNonRoot: true`, `runAsUser: 10001`, `seccompProfile: RuntimeDefault` | Pod security context. |
+| `securityContext` | `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, drop `ALL` capabilities | Container security context. |
 
-schedule: "0 * * * *" # hourly for Dependency-Track sync
+The chart doesn't set `HTTP_TIMEOUT` or `VERIFY_SSL`; the CronJobs use the defaults in
+[Configuration](configuration.md#http).
 
-concurrencyPolicy: Forbid # only one pod at a time
-backoffLimit: 1 # retry a failed pod once
-activeDeadlineSeconds: 1800 # kill pods that run longer than 30 minutes
+If you create Secret `ponvara` yourself, give it the keys `DTRACK_API_KEY`, `DEFECTDOJO_TOKEN`,
+and `GITHUB_TOKEN` or `ISSUES_GITHUB_TOKEN` for the CronJobs you turn on.
 
-dependencyTrack:
-  enabled: true # false leaves out the Dependency-Track sync CronJob
-  url: http://dependency-track-api-server.security.svc.cluster.local:8080
+## Schedules
 
-defectDojo:
-  url: http://defectdojo-django.security.svc.cluster.local
-  productType: "Dependency-Track"
-  engagement: "Dependency Track"
+The Dependency-Track sync runs hourly because reimport removes duplicates, so a frequent run is
+safe, and the job it replaced ran hourly too. The GitHub sync runs every 6 hours, since GitHub's
+alerts change less often and it keeps the load on the API quota down. The issue push runs at
+`:30` so a finding imported on the hour is filed within the same hour; its caps
+(`issues.maxPerRun`, `issues.maxOpenPerRepo`) bound each run.
 
-github:
-  enabled: false
-  schedule: "0 */6 * * *" # every 6 hours
+## Run a job now
 
-# Resource limits (house convention: request CPU, limit memory only)
-resources:
-  requests:
-    cpu: 50m
-    memory: 128Mi
-  limits:
-    memory: 256Mi
+Start a Job from a CronJob. It uses the CronJob's image, environment and Secret:
 
-# Security hardening
-podSecurityContext:
-  runAsNonRoot: true
-  runAsUser: 10001
-  seccompProfile:
-    type: RuntimeDefault
-securityContext:
-  allowPrivilegeEscalation: false
-  readOnlyRootFilesystem: true
-  capabilities:
-    drop: ["ALL"]
+```bash
+kubectl create job --from=cronjob/ponvara ponvara-manual -n security
+kubectl logs -n security job/ponvara-manual --follow
 ```
 
-See the
-[full values.yaml](https://github.com/MagmaMoose/ponvara/blob/main/charts/ponvara/values.yaml) for
-all options.
+Use `cronjob/ponvara-github` or `cronjob/ponvara-issues` for the other two.
 
-## Secrets handling
+## When a run fails
 
-The chart uses ExternalSecrets Operator to pull secrets from OCI Vault:
+A failed pod is retried once (`backoffLimit: 1`). If the retry fails, the Job fails and the next
+scheduled run starts as normal. Read the log, then look the message up in
+[Troubleshooting](../operations/troubleshooting.md):
 
-```yaml
-externalSecrets:
-  enabled: true
-  store: oci-vault
-  storeKind: ClusterSecretStore
-  dtrackApiKeyRef: dependency-track-api-key
-  defectDojoTokenRef: ponvara-dd-token
-  githubTokenRef: ponvara-github-token # only when github.enabled=true
+```bash
+kubectl logs -n security -l app.kubernetes.io/name=ponvara --tail=200
 ```
 
-Each `*Ref` is the key name in OCI Vault. The values are materialized into environment variables
-that the pods read.
+There are no metrics, health endpoints or alerts. You watch Ponvara through its Job status, its
+logs and the products in DefectDojo.
 
-## Scheduling
+## Upgrade
 
-### Dependency-Track sync
-
-- **Default:** Every hour at `:00` (`0 * * * *`)
-- **Why:** Reimport scan dedupes findings, so hourly is safe. Original legacy job was hourly.
-- `dependencyTrack.enabled: false` leaves this CronJob out, for a cluster where another job
-  still feeds DefectDojo from Dependency-Track and only the GitHub paths are wanted.
-
-### GitHub Advanced Security sync
-
-- **Default:** Every 6 hours (`0 */6 * * *`)
-- **Why:** GitHub advanced security doesn't change as rapidly; 6 hours reduces API quota pressure.
-
-### GitHub-issue push
-
-- **Default:** Off. With `issues.enabled`, every hour at `:30` (`30 * * * *`)
-- **Why:** After the syncs, so a new finding is filed within the hour. The caps (`issues.maxPerRun`,
-  `issues.maxOpenPerRepo`) bound each run, and the token comes from `issuesGithubTokenRef`.
-- `issues.repos` limits filing to a list of `owner/repo`, so a rollout can start with one
-  repository while the token can reach more.
-
-All three are configurable via `schedule`, `github.schedule` and `issues.schedule` in
-`values.yaml`.
-
-## Rollback
-
-If a sync pod crashes or gets stuck:
-
-1. Check the pod logs:
-
-   ```bash
-   kubectl logs -n security <pod-name>
-   ```
-
-2. A failed pod is retried once (`backoffLimit: 1`). If the retry fails too, the Job fails and the
-   next scheduled run proceeds.
-
-3. If you need to force an immediate manual sync, start a Job from the CronJob. It reuses the
-   CronJob's image, environment and Secret:
-
-   ```bash
-   kubectl create job --from=cronjob/ponvara ponvara-manual -n security
-   ```
-
-## Monitoring and observability
-
-Phase 1 has no built-in metrics. Future phases (Phase 3+) will add:
-
-- Prometheus metrics (`/metrics` endpoint)
-- ServiceMonitor for integration with Prometheus
-- Health checks (`/healthz`, `/readyz`)
-
-For now, monitoring is via pod logs and DefectDojo's audit trail.
-
-## Upgrading the chart
-
-To upgrade Ponvara to a new version, update your checkout and upgrade the release:
+Update your checkout and upgrade the release with the new image tag:
 
 ```bash
 git pull
@@ -150,12 +121,16 @@ helm upgrade ponvara charts/ponvara --namespace security --reuse-values \
   --set image.tag=vX.Y.Z
 ```
 
-The next scheduled run will pick up the new image. No downtime (pods are stateless).
+The next scheduled run uses the new image. Nothing is lost between runs, because the CronJobs
+keep no state.
 
-## Uninstalling
+To roll back, upgrade again with the previous tag, or use `helm rollback ponvara -n security`.
+
+## Uninstall
 
 ```bash
 helm uninstall ponvara --namespace security
 ```
 
-This removes the CronJobs and ExternalSecret. Findings already in DefectDojo are not deleted.
+This removes the CronJobs and the ExternalSecret. Findings in DefectDojo and issues on GitHub
+stay.
