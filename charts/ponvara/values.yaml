@@ -44,6 +44,15 @@ github:
   productType: "GitHub Advanced Security"
   engagement: "GHAS"
 
+# Authenticate both GitHub commands as a GitHub App instead of a token. Set the App's id;
+# its PEM private key comes from externalSecrets.githubAppPrivateKeyRef, and the token refs
+# below are then not read. Ponvara mints an installation token per repository owner, so the
+# App must be installed on every owner it reads or files into. Permissions: Metadata read;
+# Code scanning alerts, Dependabot alerts and Secret scanning alerts read (github.enabled);
+# Issues read and write (issues.enabled).
+githubApp:
+  appId: ""
+
 # DefectDojo → GitHub issue push (`ponvara push-issues`). Disabled by default.
 # When enabled, a third CronJob files one GitHub issue per new finding at
 # minSeverity or worse, in the repository its DefectDojo product names (owner/repo)
@@ -76,6 +85,7 @@ externalSecrets:
   defectDojoTokenRef: ponvara-dd-token # NEW OCI Vault key → DEFECTDOJO_TOKEN
   githubTokenRef: ponvara-github-token # OCI Vault key → GITHUB_TOKEN (github.enabled)
   issuesGithubTokenRef: ponvara-issues-github-token # → ISSUES_GITHUB_TOKEN (issues.enabled)
+  githubAppPrivateKeyRef: ponvara-github-app-private-key # → GITHUB_APP_PRIVATE_KEY (githubApp.appId)
 
 # House convention: worker node, CPU request only (no CPU limit), memory limited.
 nodeSelector:

@@ -48,11 +48,21 @@ spec:
                   value: {{ .Values.github.productType | quote }}
                 - name: DD_GITHUB_ENGAGEMENT
                   value: {{ .Values.github.engagement | quote }}
+                {{- if .Values.githubApp.appId }}
+                - name: GITHUB_APP_ID
+                  value: {{ .Values.githubApp.appId | quote }}
+                - name: GITHUB_APP_PRIVATE_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "ponvara.fullname" . }}
+                      key: GITHUB_APP_PRIVATE_KEY
+                {{- else }}
                 - name: GITHUB_TOKEN
                   valueFrom:
                     secretKeyRef:
                       name: {{ include "ponvara.fullname" . }}
                       key: GITHUB_TOKEN
+                {{- end }}
                 - name: DEFECTDOJO_TOKEN
                   valueFrom:
                     secretKeyRef:

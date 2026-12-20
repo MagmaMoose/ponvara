@@ -107,6 +107,10 @@ that the pods read.
 - `issues.repos` limits filing to a list of `owner/repo`, so a rollout can start with one
   repository while the token can reach more.
 
+Both GitHub CronJobs sign in with a token by default (`githubTokenRef`, `issuesGithubTokenRef`).
+`githubApp.appId` switches both to the GitHub App instead: its private key comes from
+`externalSecrets.githubAppPrivateKeyRef`, and the two token refs are then not read.
+
 All three are configurable via `schedule`, `github.schedule` and `issues.schedule` in
 `values.yaml`.
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 import httpx
 
 from ponvara import __version__
+from ponvara.github_app import TokenSource, token_for
 
 _USER_AGENT = f"ponvara/{__version__} (+https://github.com/MagmaMoose/ponvara)"
 _API_VERSION = "2022-11-28"
@@ -19,7 +20,7 @@ class GitHubIssuesClient:
     def __init__(
         self,
         base_url: str,
-        token: str,
+        token: TokenSource,
         *,
         client: httpx.Client,
         timeout: float = 300.0,
@@ -29,9 +30,9 @@ class GitHubIssuesClient:
         self._client = client
         self._timeout = timeout
 
-    def _headers(self) -> dict[str, str]:
+    def _headers(self, owner: str) -> dict[str, str]:
         return {
-            "Authorization": f"Bearer {self._token}",
+            "Authorization": f"Bearer {token_for(self._token, owner)}",
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": _API_VERSION,
             "User-Agent": _USER_AGENT,
@@ -50,7 +51,7 @@ class GitHubIssuesClient:
         }
         while url and len(out) < limit:
             resp = self._client.get(
-                url, headers=self._headers(), params=params, timeout=self._timeout
+                url, headers=self._headers(owner), params=params, timeout=self._timeout
             )
             resp.raise_for_status()
             out.extend(i for i in resp.json() if "pull_request" not in i)
@@ -74,7 +75,7 @@ class GitHubIssuesClient:
             payload["assignees"] = assignees
         resp = self._client.post(
             f"{self._base}/repos/{owner}/{repo}/issues",
-            headers=self._headers(),
+            headers=self._headers(owner),
             json=payload,
             timeout=self._timeout,
         )

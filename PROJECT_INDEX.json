@@ -21,6 +21,7 @@
     "src/ponvara/defectdojo.py": "DefectDojoClient over httpx; reimport-scan, product names, open findings, finding notes.",
     "src/ponvara/dependencytrack.py": "DependencyTrackClient over httpx; lists projects and exports FPF findings.",
     "src/ponvara/github.py": "GitHubClient over httpx; GHAS code-scanning SARIF, Dependabot alerts, secret-scanning alerts.",
+    "src/ponvara/github_app.py": "AppTokens: GitHub App JWT -> installation token per repository owner (org then user lookup), cached and renewed before expiry; TokenSource is a fixed token or AppTokens.",
     "src/ponvara/github_issues.py": "GitHubIssuesClient over httpx (sink); lists issues by label, creates assigned issues.",
     "src/ponvara/push_issues.py": "run_issue_push(): DefectDojo findings → GitHub issues; severity floor, product→repo map, marker dedupe, caps, issue body.",
     "src/ponvara/sync.py": "run_sync(): orchestrates Dependency-Track → DefectDojo sync.",
@@ -72,7 +73,8 @@
   "dependencies": {
     "runtime": [
       "httpx",
-      "pydantic-settings"
+      "pydantic-settings",
+      "pyjwt[crypto]"
     ],
     "dev": [
       "pytest>=8",
@@ -92,7 +94,7 @@
     "Long-lived FastAPI service + APScheduler + Prometheus",
     "SonarQube connector"
   ],
-  "generated": "2026-12-19",
+  "generated": "2026-12-20",
   "callgraph_highlights": [
     {
       "caller": "src/ponvara/__main__.py:main",

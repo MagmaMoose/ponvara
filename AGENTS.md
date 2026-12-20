@@ -25,6 +25,7 @@ Two independent sync paths and the issue push, no shared state between them:
 - `push_issues.py`: DefectDojo findings → dedupe by issue marker → GitHubIssuesClient issue (assigned) → note on the finding
 - `config.py`: single pydantic-settings Config; all env vars live here
 - `defectdojo.py` / `dependencytrack.py` / `github.py` / `github_issues.py`: thin httpx clients, no business logic
+- `github_app.py`: GitHub App auth, an installation token per repository owner (cached, renewed before expiry); both GitHub clients take it or a fixed token
 
 Connectors read; sinks write; they never import each other. `src/ponvara/__main__.py` is the only CLI entry point.
 
