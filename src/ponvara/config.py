@@ -43,6 +43,7 @@ class Config(BaseSettings):
     issues_assignees: str = ""  # comma/space separated logins, e.g. the fixing agent's
     issues_labels: str = "security"  # extra labels; "ponvara" is always added
     issues_product_map: str = ""  # "Product = owner/repo" per line or ";"
+    issues_repos: str = ""  # only these owner/repo (comma/space separated); empty = any
     issues_max_per_run: int = 20
     issues_max_open_per_repo: int = 5
 
@@ -55,6 +56,9 @@ class Config(BaseSettings):
 
     def issues_assignee_list(self) -> list[str]:
         return [a.strip().lstrip("@") for a in self.issues_assignees.replace(",", " ").split()]
+
+    def issues_repo_list(self) -> list[str]:
+        return [r.strip().lower() for r in self.issues_repos.replace(",", " ").split()]
 
     def issues_label_list(self) -> list[str]:
         return [lbl.strip() for lbl in self.issues_labels.split(",") if lbl.strip()]

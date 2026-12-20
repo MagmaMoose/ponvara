@@ -22,6 +22,9 @@ backoffLimit: 1
 activeDeadlineSeconds: 1800
 
 dependencyTrack:
+  # false leaves out the Dependency-Track sync CronJob, for a cluster where another job
+  # still feeds DefectDojo from Dependency-Track and only the GitHub paths are wanted.
+  enabled: true
   url: http://dependency-track-api-server.security.svc.cluster.local:8080
 
 defectDojo:
@@ -56,6 +59,7 @@ issues:
   assignees: "" # "nievah-bot" or "login1,login2"
   labels: "security" # "ponvara" is always added
   productMap: "" # "Product name = owner/repo; Other = owner/repo2"
+  repos: "" # "owner/repo,owner/repo2": file only there (a staged rollout); empty = any
   maxPerRun: 20
   maxOpenPerRepo: 5
   siteUrl: https://defectdojo.magmamoose.com # links in the issue body

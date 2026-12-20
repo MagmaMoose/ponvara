@@ -28,6 +28,7 @@ values, and the secrets come from an ExternalSecret that pulls from OCI Vault.
 | `ISSUES_ASSIGNEES` | string | (empty) | no | Logins to assign each issue to, separated by commas or spaces. GitHub drops a login that cannot be assigned. |
 | `ISSUES_LABELS` | string | `security` | no | Extra labels, comma separated. `ponvara` is always added; dedupe and the cap read it. |
 | `ISSUES_PRODUCT_MAP` | string | (empty) | no | `Product name = owner/repo` entries, one per line or separated by `;`, for products not named `owner/repo`. |
+| `ISSUES_REPOS` | string | (empty) | no | Allowlist of `owner/repo`, comma or space separated, case ignored. When set, `push-issues` files only in these repositories and leaves every other product alone. Empty means any. |
 | `ISSUES_MAX_PER_RUN` | int | `20` | no | Most new issues one run files. |
 | `ISSUES_MAX_OPEN_PER_REPO` | int | `5` | no | Most open Ponvara issues on one repository; new findings wait until one closes. |
 | `HTTP_TIMEOUT` | float | `300.0` | no | HTTP request timeout in seconds. |

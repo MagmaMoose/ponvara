@@ -230,14 +230,19 @@ def run_issue_push(
     max_per_run: int,
     max_open_per_repo: int,
     site_url: str,
+    only_repos: Iterable[str] = (),
     log: Callable[[str], None] = print,
 ) -> PushSummary:
-    """File one GitHub issue per new finding, within the caps."""
+    """File one GitHub issue per new finding, within the caps.
+
+    ``only_repos``, when given, is an allowlist of ``owner/repo`` (case ignored): a product
+    that resolves to any other repository is left alone, so a rollout can start with one."""
     if not valid_severity(min_severity):
         # An unknown floor would rank below "info" and file everything: fail closed.
         raise ValueError(f"unknown minimum severity {min_severity!r}")
     products = dd.product_names()  # a failure here is fatal — let it raise
     all_labels = [ISSUE_LABEL, *(lbl for lbl in labels if lbl and lbl != ISSUE_LABEL)]
+    allowed = {r.lower() for r in only_repos}
     filed = skipped = considered = 0
 
     for product in products:
@@ -245,7 +250,7 @@ def run_issue_push(
             log(f"run cap of {max_per_run} new issue(s) reached; the rest wait for the next run")
             break
         target = resolve_repo(product, mapped)
-        if target is None:
+        if target is None or (allowed and target.lower() not in allowed):
             continue
         considered += 1
         owner, repo = _split(target)
