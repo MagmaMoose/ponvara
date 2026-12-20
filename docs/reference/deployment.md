@@ -104,10 +104,12 @@ that the pods read.
 - **Default:** Off. With `issues.enabled`, every hour at `:30` (`30 * * * *`)
 - **Why:** After the syncs, so a new finding is filed within the hour. The caps (`issues.maxPerRun`,
   `issues.maxOpenPerRepo`) bound each run, and the token comes from `issuesGithubTokenRef`.
-- `githubApp.appId` switches both GitHub CronJobs to the App: its private key comes from
-  `externalSecrets.githubAppPrivateKeyRef`, and the GitHub token refs are not read.
 - `issues.repos` limits filing to a list of `owner/repo`, so a rollout can start with one
   repository while the token can reach more.
+
+Both GitHub CronJobs sign in with a token by default (`githubTokenRef`, `issuesGithubTokenRef`).
+`githubApp.appId` switches both to the GitHub App instead: its private key comes from
+`externalSecrets.githubAppPrivateKeyRef`, and the two token refs are then not read.
 
 All three are configurable via `schedule`, `github.schedule` and `issues.schedule` in
 `values.yaml`.

@@ -55,6 +55,10 @@ class AppTokens:
         claims = {"iat": now - 60, "exp": now + _JWT_LIFETIME, "iss": self._app_id}
         return jwt.encode(claims, self._key, algorithm="RS256")
 
+    def check(self) -> None:
+        """Raise if the key cannot sign a JWT, so a bad key stops a run before any repository."""
+        self._jwt()
+
     def _app_headers(self) -> dict[str, str]:
         return {
             "Authorization": f"Bearer {self._jwt()}",
