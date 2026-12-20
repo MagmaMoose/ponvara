@@ -29,8 +29,9 @@ repository, so install it from a checkout.
      --set dependencyTrack.url=https://dtrack.example.com
    ```
 
-   Set `image.tag` to a published release tag. The default is the chart's `appVersion`, which is not
-   a published image tag.
+   Set `image.tag` to a published release tag (see
+   [Releases](https://github.com/MagmaMoose/ponvara/releases)). The default is the chart's
+   `appVersion`, which is not a published image tag.
 
 4. Verify the CronJob is created:
 
@@ -50,13 +51,19 @@ helm upgrade ponvara charts/ponvara --namespace security --reuse-values \
   --set github.org=my-org
 ```
 
-Or edit the values file:
+The full steps, with verification, are in
+[Sync GitHub Advanced Security](../guides/sync-github-advanced-security.md).
 
-```yaml
-github:
-  enabled: true
-  org: my-org  # or set github.repos: "owner/repo,owner/repo2"
-```
+### Enabling the issue push
+
+Provision `ponvara-issues-github-token` in OCI Vault and follow
+[File issues for findings](../guides/file-issues-for-findings.md). It's off by default.
+
+### Signing in as a GitHub App
+
+Both GitHub commands can sign in as a GitHub App instead of with the two tokens: set
+`githubApp.appId` and provision `ponvara-github-app-private-key`. See
+[Sign in as the GitHub App](../reference/deployment.md#sign-in-as-the-github-app).
 
 ## From source
 
@@ -99,8 +106,9 @@ For development or testing locally:
 ## Via Docker image
 
 The image is published to `ghcr.io/magmamoose/ponvara`, tagged `latest` and with each release
-version (`vX.Y.Z`). Its entrypoint is `ponvara` and its default command is `sync`; pass
-`sync-github` to run the GitHub sync instead.
+version (`vX.Y.Z`), for `linux/amd64` and `linux/arm64`. Its entrypoint is `ponvara` and its
+default command is `sync`; pass `sync-github` or `push-issues` to run another command. It runs
+as user `10001`.
 
 ```bash
 docker run \
@@ -124,4 +132,5 @@ After installation, verify the setup by checking:
 
 2. Findings appear in DefectDojo in the reimported products.
 
-3. No error messages about missing credentials in the logs.
+3. No error messages about missing credentials in the logs. If there are, see
+   [Troubleshooting](../operations/troubleshooting.md).

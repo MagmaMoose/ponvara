@@ -1,8 +1,8 @@
 INHERIT: mkdocs.base.yml
 site_name: Ponvara
 site_description: >-
-  A finding bus: pulls security findings from sources that cannot push to DefectDojo
-  themselves, reimports them, and auto-pushes High/Critical findings to GitHub issues.
+  A finding bus: copies security findings from Dependency-Track and GitHub Advanced Security
+  into DefectDojo, and files assigned GitHub issues for new serious findings.
 repo_url: https://github.com/MagmaMoose/ponvara
 repo_name: MagmaMoose/ponvara
 edit_uri: edit/main/docs/
@@ -13,12 +13,29 @@ nav:
       - Prerequisites: getting-started/prerequisites.md
       - Installation: getting-started/installation.md
       - Quickstart: getting-started/quickstart.md
+  - Guides:
+      - Sync GitHub Advanced Security: guides/sync-github-advanced-security.md
+      - File issues for findings: guides/file-issues-for-findings.md
   - Reference:
       - CLI: reference/cli.md
       - Configuration: reference/configuration.md
-      - Deployment: reference/deployment.md
-  - Design: DESIGN.md
+      - Helm chart: reference/deployment.md
+      - Issue format: reference/issue-format.md
+  - Architecture: architecture/overview.md
+  - Operations:
+      - Troubleshooting: operations/troubleshooting.md
+  - Integrations:
+      - Overview: integrations/index.md
+      - Chargate: integrations/chargate.md
+      - Diatreme: integrations/diatreme.md
+      - Draventis: integrations/draventis.md
+      - Nievah: integrations/nievah.md
+      - Caldrith: integrations/caldrith.md
+      - Tremvok: integrations/tremvok.md
+      - Brimyr: integrations/brimyr.md
   - Explanation:
+      - Design document: DESIGN.md
       - Roadmap: explanation/roadmap.md
   - Contributing:
       - Development: contributing/development.md
+  - Glossary: glossary.md

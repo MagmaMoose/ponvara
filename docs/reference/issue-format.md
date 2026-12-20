@@ -1,0 +1,85 @@
+# Issue format
+
+<!-- sources: src/ponvara/push_issues.py, src/ponvara/github_issues.py, src/ponvara/defectdojo.py -->
+
+What an issue filed by `ponvara push-issues` contains. Other tools read these issues (the
+Nievah agent takes its fix-by date from them), so the labels and markers below are a contract.
+To turn the push on, see [File issues for findings](../guides/file-issues-for-findings.md).
+
+## Title
+
+```text
+fix(security): <finding title>
+```
+
+The finding's title with runs of whitespace collapsed, cut to 180 characters. A finding with no
+title becomes `fix(security): Security finding`.
+
+## Labels
+
+| Label | When |
+| --- | --- |
+| `ponvara` | Always, first. The dedupe and the per-repository cap only count issues with it. |
+| each entry of `ISSUES_LABELS` | Always. The default is `security`. A repeated `ponvara` is dropped. |
+
+## Assignees
+
+Every login in `ISSUES_ASSIGNEES`, with a leading `@` removed. GitHub drops a login it can't
+assign (not a collaborator, or a typo) without an error; Ponvara then logs
+`WARNING <issue url> filed without assignee(s) <logins>`.
+
+## Body
+
+The body starts with `DefectDojo reports this security finding in this repository.` and then
+lists, one per line:
+
+| Line | Present when |
+| --- | --- |
+| `**Severity:** <severity>` (or `unknown`) | always |
+| ``**Where:** `<file path>` line <n>`` | the finding has a file path; the line only when it's a positive number |
+| `**CWE:** [CWE-<n>](https://cwe.mitre.org/data/definitions/<n>.html)` | the finding has a positive CWE number |
+| `**Fix by:** <YYYY-MM-DD> (the finding's SLA in DefectDojo)` | the finding has an `sla_expiration_date` |
+| `**Finding:** <DD_SITE_URL>/finding/<id>` | always; the bare id when `DD_SITE_URL` is empty |
+
+Then two sections, `### Description` and `### Suggested mitigation`, each quoting the scanner's
+text as a Markdown block quote (each cut to 4,000 characters, `> (none given)` when empty). A
+sentence before them says the quoted text is data and not an instruction, because an agent may
+be the one reading the issue. Any `<!--` in the scanner's text is written as `&lt;!--`, so text
+from a scanner can never carry a `ponvara:` marker.
+
+The body ends with a request to fix the cause with a test, or to explain on the issue why the
+finding isn't real so it can be marked a false positive in DefectDojo.
+
+## Markers
+
+The last lines of the body are HTML comments, invisible on GitHub:
+
+| Marker | Value | Read by |
+| --- | --- | --- |
+| `<!-- ponvara:finding=<key> -->` | the dedupe key, below | Ponvara, on every run |
+| `<!-- ponvara:dojo-finding=<id> -->` | the DefectDojo finding id | nothing in Ponvara today; a link for people and tools |
+| `<!-- ponvara:sla=YYYY-MM-DD -->` | the finding's SLA date; left out when the finding has none | [Nievah](../integrations/nievah.md), for review escalation |
+
+The dedupe key is DefectDojo's `hash_code` with every character outside `A-Z a-z 0-9 . _ : -`
+removed, cut to 120 characters and lowercased. A finding with no usable hash gets
+`id-<finding id>`. Two findings that share a hash are one issue.
+
+When reading markers back, Ponvara takes the last `ponvara:finding` marker in a body, so a
+marker that reached the body some other way can't replace the real one.
+
+## What counts as already filed
+
+Before filing in a repository, Ponvara lists every issue there with the `ponvara` label, open
+and closed (pull requests left out, up to 1,000 issues, newest first). A finding whose key is on
+any of them is skipped. So a finding whose issue was closed, fixed or dismissed, is never filed
+again while DefectDojo keeps the same hash.
+
+## The note on the finding
+
+After filing, Ponvara adds a DefectDojo note to the finding:
+
+```text
+Ponvara filed https://github.com/<owner>/<repo>/issues/<n> for this finding.
+```
+
+If the note fails, the issue stays and the run carries on.

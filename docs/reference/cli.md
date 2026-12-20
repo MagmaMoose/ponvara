@@ -1,10 +1,14 @@
 # CLI reference
 
 <!-- sources: src/ponvara/__main__.py, src/ponvara/sync.py, src/ponvara/sync_github.py,
-     src/ponvara/github.py -->
+     src/ponvara/github.py, src/ponvara/push_issues.py, src/ponvara/__init__.py -->
 
 Ponvara runs as one-shot commands scheduled by a CronJob. Each command reads configuration from
-environment variables, syncs findings once, and exits.
+environment variables (see [Configuration](configuration.md)), does its work once, and exits.
+
+```text
+usage: ponvara [-h] [--version] {sync,sync-github,push-issues} ...
+```
 
 ## Commands
 
@@ -22,8 +26,8 @@ under a product named after the project.
 
 Exit codes:
 
-- `0`: success or skipped projects (partial failures are logged, not fatal)
-- `1`: setup or fatal error (missing token, network unreachable)
+- `0`: success, including skipped projects (a failed project is logged, not fatal)
+- `1`: setup or fatal error (a missing token, or the project list can't be read)
 
 ### ponvara sync-github
 
@@ -33,9 +37,11 @@ Syncs GitHub Advanced Security findings into DefectDojo.
 ponvara sync-github
 ```
 
-Requires `GITHUB_TOKEN` and `DEFECTDOJO_TOKEN`. Must also set either `GITHUB_REPOS` (explicit list)
-or `GITHUB_ORG` (enumerate all repositories). Reads code scanning (SARIF), Dependabot, and secret
-scanning from each repository and reimports into DefectDojo. Each feed is imported on its own, so a
+Requires `DEFECTDOJO_TOKEN` and either `GITHUB_TOKEN` or a GitHub App (`GITHUB_APP_ID` and
+`GITHUB_APP_PRIVATE_KEY`, see [GitHub App](configuration.md#github-app)). Must also set either
+`GITHUB_REPOS` (explicit list) or `GITHUB_ORG` (enumerate all repositories). Reads code
+scanning (SARIF), Dependabot, and secret scanning from each repository and reimports into
+DefectDojo. Each feed is imported on its own, so a
 failed feed is logged and skipped while the other feeds for that repository still run. When
 `GITHUB_ORG` enumerates the organization, archived repositories are left out.
 
@@ -56,9 +62,10 @@ Files a GitHub issue for each new DefectDojo finding and assigns it to whoever f
 ponvara push-issues
 ```
 
-Requires `DEFECTDOJO_TOKEN` and `ISSUES_GITHUB_TOKEN` (or `GITHUB_TOKEN`), a token with Issues read
-and write on every repository it files into. For each DefectDojo product whose name is a GitHub
-`owner/repo` (every product `sync-github` creates is), or that `ISSUES_PRODUCT_MAP` maps to one:
+Requires `DEFECTDOJO_TOKEN` and either `ISSUES_GITHUB_TOKEN` (or `GITHUB_TOKEN`), a token with
+Issues read and write on every repository it files into, or the GitHub App. For each DefectDojo
+product whose name is a GitHub `owner/repo` (every product `sync-github` creates is), or
+that `ISSUES_PRODUCT_MAP` maps to one:
 
 1. It reads the findings that are active, not a false positive, not risk accepted and not a
    duplicate, at `ISSUES_MIN_SEVERITY` or worse (verified too, with `ISSUES_VERIFIED_ONLY`).
@@ -70,17 +77,23 @@ and write on every repository it files into. For each DefectDojo product whose n
    is never filed again.
 4. It stops at `ISSUES_MAX_OPEN_PER_REPO` open Ponvara issues on a repository and at
    `ISSUES_MAX_PER_RUN` new issues in one run.
-5. It assigns each issue to `ISSUES_ASSIGNEES` and adds a note with the issue's link to the finding.
+5. With `ISSUES_REPOS` set, it files only in those repositories and leaves every other product
+   alone.
+6. It assigns each issue to `ISSUES_ASSIGNEES` and adds a note with the issue's link to the finding.
 
 The issue quotes the scanner's description and mitigation as data, gives the severity, file, CWE
 and DefectDojo link, and carries the finding's SLA date as `<!-- ponvara:sla=YYYY-MM-DD -->` so the
 assignee can see the deadline without reading DefectDojo. Products that map to no repository are
-left alone. A product or finding that fails is logged and skipped.
+left alone. A product or finding that fails is logged and skipped. The full issue layout is in
+[Issue format](issue-format.md), and the step-by-step setup in
+[File issues for findings](../guides/file-issues-for-findings.md).
 
 Exit codes:
 
 - `0`: success, including skipped products or findings
-- `1`: setup or fatal error (missing token, a cap below 1, or the product list cannot be fetched)
+- `1`: setup or fatal error (missing token, an `ISSUES_MIN_SEVERITY` that isn't one of
+  `critical`, `high`, `medium`, `low` or `info`, a cap below 1, or the product list can't be
+  read)
 
 ### Global options
 
@@ -88,7 +101,8 @@ Exit codes:
 ponvara --version
 ```
 
-Prints the version and exits.
+Prints `ponvara <version>` and exits. The version is the package's `__version__` (`0.1.0`),
+which isn't the release tag the image was published under.
 
 ## Exit codes
 
@@ -96,12 +110,15 @@ Prints the version and exits.
 | --- | --- |
 | `0` | Success (all or partial runs; per-source failures are logged, not fatal) |
 | `1` | Setup or fatal network error (missing token, source unreachable) |
+| `2` | Usage error: no command, or an unknown one (printed by argparse) |
 
 ## Logging
 
-Both commands log to stderr with the prefix `ponvara:` at `INFO` level by default. Run via
+Every command logs to stderr with the prefix `ponvara:` at `INFO` level by default. Run via
 `docker run` or `kubectl logs` to capture output.
 
 Each run ends with a summary line. `sync` prints `done: 2 synced, 0 skipped`. `sync-github` prints
 `done: 5 imported, 0 skipped, 3 empty`, where `empty` counts feeds that were disabled or had nothing
-to report.
+to report. `push-issues` prints `done: 1 issue(s) filed, 0 skipped, 1 product(s) mapped`.
+
+Every log message and what to do about it is in [Troubleshooting](../operations/troubleshooting.md).

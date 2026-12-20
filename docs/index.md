@@ -1,70 +1,77 @@
 # Ponvara
 
-<!-- sources: src/ponvara, charts/ponvara -->
+<!-- sources: src/ponvara/__main__.py, src/ponvara/config.py, src/ponvara/push_issues.py,
+     charts/ponvara/values.yaml -->
 
-A **finding bus**: pulls security findings from sources that cannot push to
-[DefectDojo](https://github.com/DefectDojo/django-DefectDojo) themselves and reimports
-them. Runs as a CronJob; will be generalized to a long-lived scheduler with zero-touch
-GitHub-issue push for High and Critical findings (a future phase).
+Some security tools can't send their findings to [DefectDojo](glossary.md#defectdojo), so
+those findings never reach the place you triage them, and nobody is asked to fix them.
+Ponvara moves them: it copies findings from Dependency-Track and GitHub Advanced Security
+into DefectDojo, then opens a GitHub issue for each new serious finding and assigns it to
+whoever fixes it.
 
-It promotes an existing, working-but-fragile in-cluster CronJob (`dt-defectdojo-sync`)
-into a tested, versioned service, and generalises it so a new source is a new connector
-module rather than a new CronJob.
+## Who it's for
 
-## Architecture
+You run DefectDojo as your list of security findings and you want every source in it, and
+every High or Critical finding turned into an assigned issue in the repository it belongs
+to. Ponvara runs on a schedule as Kubernetes CronJobs from a Helm chart. Nothing is
+installed per repository.
 
-```text
- Dependency-Track -+
- GitHub Adv. Sec. -+                    +-> DefectDojo (reimport-scan, dedupe, SLA)
- SonarQube --------+-->  Ponvara -------+
- DAST (ZAP/Nuclei)-+     (connectors)   +-> GitHub Issues (zero-touch, High/Crit, future)
- <future source> --+
+It doesn't scan anything. It only moves findings other tools produced, and it leaves tools
+that already import into DefectDojo on their own (Chargate, Draventis, Diatreme) alone.
+People call this kind of tool a [finding bus](glossary.md#finding-bus).
+
+## A 60-second example
+
+Ponvara has three commands. Each one runs once and exits:
+
+| Command | Reads from | Writes to |
+| --- | --- | --- |
+| `ponvara sync` | Dependency-Track | DefectDojo |
+| `ponvara sync-github` | GitHub Advanced Security | DefectDojo |
+| `ponvara push-issues` | DefectDojo | GitHub issues |
+
+Run the Dependency-Track sync once from your machine against your own servers:
+
+```bash
+docker run --rm \
+  -e DTRACK_API_URL=https://dtrack.example.com \
+  -e DTRACK_API_KEY=<your-dependency-track-api-key> \
+  -e DEFECTDOJO_URL=https://defectdojo.example.com \
+  -e DEFECTDOJO_TOKEN=<your-defectdojo-api-token> \
+  ghcr.io/magmamoose/ponvara:latest sync
 ```
 
-- **Sources:** Dependency-Track, GitHub Advanced Security, and future connectors pull findings.
-- **Sink:** DefectDojo (via `reimport-scan`). GitHub Issues push is Phase 2 work.
-- **Current phase:** CLI with `ponvara sync` and `ponvara sync-github` commands (CronJob-based).
-  Each command runs once and exits, scheduled via Kubernetes CronJob and Helm chart.
-- **Future phases:** long-lived Deployment with APScheduler, on-demand endpoints, GitHub-issue push.
+You'll see one line per Dependency-Track project, then a summary:
 
-## Why the REST API, not the Django ORM
+```text
+ponvara: found 2 active Dependency-Track project(s)
+ponvara: [my-service (1.4.0)] imported into DefectDojo
+ponvara: [my-library] imported into DefectDojo
+ponvara: done: 2 synced, 0 skipped
+```
 
-The legacy job reaches into DefectDojo's **private Django data model** for two things:
-the first has been replaced; the second is future work.
+In DefectDojo there's now a product for each project, holding its findings.
 
-| Django ORM usage | REST replacement | Status |
-| --- | --- | --- |
-| Mint a superuser API token via `Token.objects.get_or_create` | Provision **one** DefectDojo API token for a dedicated `ponvara` service user, once, stored in OCI Vault. No ORM, no password. | ✅ Done (Phase 1) |
-| `Finding.objects.filter(...)` + `GITHUB_Issue.objects.create(...)` for GitHub-issue dedupe | `GET /api/v2/findings/` (filter by product/severity/active); dedupe by writing a **finding tag** `gh-issue:<url>` via `PATCH /api/v2/findings/{id}/`. State lives in DefectDojo, service stays stateless. | 📋 Phase 2 (GitHub-issue push feature) |
+Turn on the issue push and each new High or Critical finding in a product named after a
+GitHub repository (`owner/repo`) becomes an issue there, titled `fix(security): <finding
+title>`, labelled `ponvara` and `security`, assigned to the logins you set. The log says:
 
-**Result:** Ponvara runs on a **slim `python:3.12-slim` image (~80 MB)** and is
-**fully decoupled from DefectDojo's version**: DefectDojo chart upgrades no longer
-force a lockstep bump. This removes the biggest fragility of the current setup.
+```text
+ponvara: [my-org/my-service] finding 4812 -> https://github.com/my-org/my-service/issues/57
+ponvara: done: 1 issue(s) filed, 0 skipped, 1 product(s) mapped
+```
 
-## How it fits the security programme
+## Where to go next
 
-Ponvara is the **runtime/continuous** half of the security tooling estate: it
-complements the others rather than overlapping them.
-
-- **[MagmaMoose/chargate](https://github.com/MagmaMoose/chargate)** (the **PR-time**
-  SAST/SCA/IaC gate, a MegaLinter wrapper with net-new gating). Chargate acts *before
-  merge* on a single PR; Ponvara acts *continuously* on deployed/portfolio-wide
-  findings. Chargate already ships full SARIF to DefectDojo and BOMs to
-  Dependency-Track; Ponvara moves what those tools produce onward.
-- **[MagmaMoose/draventis](https://github.com/MagmaMoose/draventis)** (scheduled DAST:
-  ZAP + Nuclei) pulls to DefectDojo. ZAP/Nuclei have native DefectDojo parsers, so draventis
-  pushes straight to DefectDojo; if a bespoke DAST result shape ever needs
-  orchestration/enrichment, it becomes a Ponvara connector.
-- **[MagmaMoose/security-platform](https://github.com/MagmaMoose/security-platform)**
-  holds the program index and security-tooling roadmap that ties chargate, draventis,
-  Ponvara, DefectDojo, and Dependency-Track together.
-- **DefectDojo** (self-hosted, private infra repo) is the aggregation/dedupe/SLA system
-  of record. Ponvara is its **feeder** for sources that can't push themselves.
-- **Dependency-Track** (self-hosted, private infra repo) is the SBOM/SCA source.
-  Dependency-Track has no "push to DefectDojo"; Ponvara pulls its FPF export and
-  reimports it. This is the original job the bus was born from.
-
-## Next
-
-- [Design](DESIGN.md): the full design document
-- [Roadmap](explanation/roadmap.md): what is built, what is next, what is undecided
+- [Quickstart](getting-started/quickstart.md): install the Helm chart and see a first sync
+  in a few minutes.
+- [Sync GitHub Advanced Security](guides/sync-github-advanced-security.md): pull code
+  scanning, Dependabot and secret scanning alerts into DefectDojo.
+- [File issues for findings](guides/file-issues-for-findings.md): turn findings into
+  assigned GitHub issues, for a person or for the Nievah agent.
+- [CLI](reference/cli.md), [Configuration](reference/configuration.md) and
+  [Helm chart](reference/deployment.md): every command, variable and value.
+- [Integrations](integrations/index.md): how Ponvara fits with Chargate, Diatreme,
+  Draventis, Nievah and the rest of the Magma Moose tools.
+- [Architecture](architecture/overview.md): the components, and why Ponvara talks to
+  DefectDojo over its REST API.

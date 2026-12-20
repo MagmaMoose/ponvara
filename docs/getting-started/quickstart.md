@@ -2,7 +2,9 @@
 
 <!-- sources: src/ponvara/__main__.py, charts/ponvara, src/ponvara/sync.py -->
 
-Get a Dependency-Track to DefectDojo sync running in 5 minutes.
+Get a Dependency-Track to DefectDojo sync running in about 5 minutes. You'll install the Helm
+chart, start one run by hand, and see each Dependency-Track project appear as a
+[product](../glossary.md#product) in DefectDojo.
 
 ## What you'll need
 
@@ -60,43 +62,26 @@ ponvara: done: 2 synced, 0 skipped
 Then check DefectDojo: a new product should have appeared for each Dependency-Track project, with
 findings reimported.
 
-## (Optional) Enable GitHub Advanced Security sync
-
-Provision `ponvara-github-token` in OCI Vault, then add the second CronJob:
-
-```bash
-helm upgrade ponvara charts/ponvara --namespace security --reuse-values \
-  --set github.enabled=true \
-  --set github.org=my-org
-```
-
-Ponvara will now run `sync-github` every 6 hours (or set `github.schedule` to change the cron expression).
-
 ## What happens next
 
 - The Dependency-Track sync runs **hourly**. Each run reimports the latest findings from Dependency-Track.
-- The GitHub sync (if enabled) runs **every 6 hours** and reimports code scanning, Dependabot, and
-  secret scanning alerts.
 - Findings are deduplicated by DefectDojo's `reimport-scan` endpoint, so re-runs don't create duplicates.
 
-## Troubleshooting
+## If it doesn't work
 
-**Pod fails to start:**
+- **The pod never starts:** an OCI Vault key is missing, so the Secret doesn't exist. Check
+  `kubectl get externalsecret -n security`.
+- **The log says `... is empty; aborting`:** a token didn't reach the pod.
+- **No findings in DefectDojo:** check that Dependency-Track has active projects with findings,
+  and that `defectDojo.url` is reachable from the cluster.
 
-- Check that your OCI Vault keys (`dependency-track-api-key`, `ponvara-dd-token`) are provisioned.
-- Run `kubectl get externalsecret -n security` and
-  `kubectl describe pod -n security -l app.kubernetes.io/name=ponvara`, and look for secret errors.
+Each case, with the exact messages, is in [Troubleshooting](../operations/troubleshooting.md).
 
-**No findings appear in DefectDojo:**
+## Next
 
-- Check that Dependency-Track has projects with findings.
-- Check the pod logs: `kubectl logs -n security -l app.kubernetes.io/name=ponvara`.
-- Verify the DefectDojo service is reachable from the cluster:
-  `kubectl run curl-test -n security --rm -it --restart=Never --image=curlimages/curl -- curl -sI http://defectdojo-django.security.svc.cluster.local/`.
-
-**Wrong URL or token:**
-
-- URLs: re-run `helm upgrade ponvara charts/ponvara --namespace security --reuse-values --set ...`.
-- Tokens: update the key in OCI Vault. The ExternalSecret refreshes it within an hour (`externalSecrets.refreshInterval`).
-
-For more, see [Configuration](../reference/configuration.md) and [CLI reference](../reference/cli.md).
+- Pull GitHub's alerts in too: [Sync GitHub Advanced Security](../guides/sync-github-advanced-security.md).
+- Turn findings into assigned issues: [File issues for findings](../guides/file-issues-for-findings.md).
+- Sign in to GitHub as an App instead of with tokens:
+  [Sign in as the GitHub App](../reference/deployment.md#sign-in-as-the-github-app).
+- Every setting: [Configuration](../reference/configuration.md) and
+  [Helm chart](../reference/deployment.md).

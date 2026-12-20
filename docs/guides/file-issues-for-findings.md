@@ -1,0 +1,123 @@
+# File issues for findings
+
+<!-- sources: src/ponvara/push_issues.py, src/ponvara/__main__.py, src/ponvara/config.py,
+     charts/ponvara/templates/cronjob-issues.yaml, charts/ponvara/values.yaml -->
+
+Turn on `ponvara push-issues` so each new serious finding in DefectDojo becomes a GitHub issue,
+in the right repository, assigned to whoever fixes it. That can be a person or an agent such as
+[Nievah](../integrations/nievah.md). It's off by default.
+
+At the end you'll have a CronJob that runs hourly at `:30`, after the syncs, and files at most
+20 issues a run and at most 5 open Ponvara issues per repository.
+
+## Before you start
+
+- Ponvara installed with the Helm chart ([Quickstart](../getting-started/quickstart.md)).
+- DefectDojo products named `owner/repo`, or a list that maps other product names to a
+  repository. Every product `ponvara sync-github` creates is already named `owner/repo`.
+- A GitHub token with Issues read and write on every repository it may file into, stored in OCI
+  Vault under `ponvara-issues-github-token` (or the key you set in
+  `externalSecrets.issuesGithubTokenRef`). Or use the GitHub App instead: set
+  `githubApp.appId`, store its key under `ponvara-github-app-private-key`, and install it on
+  every owner it files into with Issues read and write (see
+  [Sign in as the GitHub App](../reference/deployment.md#sign-in-as-the-github-app)). Issues are
+  then opened by the App rather than by a user.
+- The DefectDojo token the chart already uses. It also needs to read products and findings and
+  add notes to findings.
+
+## How it chooses findings
+
+For each DefectDojo product:
+
+1. It resolves the repository: the product's entry in `issues.productMap`, else the product
+   name itself when it looks like `owner/repo`. A product that resolves to nothing is left
+   alone. With `issues.repos` set, a product that resolves to any other repository is left
+   alone too.
+2. It reads up to 500 findings that are active, not a false positive, not risk accepted and not
+   a duplicate (and verified, with `issues.verifiedOnly`), most severe first. It checks those
+   filters again itself.
+3. It keeps findings at `issues.minSeverity` or worse, ordered critical first, then oldest
+   (`date`), then lowest id.
+4. It skips any finding that already has an issue, open or closed (see
+   [What counts as already filed](../reference/issue-format.md#what-counts-as-already-filed)).
+5. It files the rest until the repository has `issues.maxOpenPerRepo` open Ponvara issues, or
+   the run has filed `issues.maxPerRun`. The rest wait for a later run.
+
+## Steps
+
+1. Try it on one repository first. Write a values file, `issues-values.yaml`:
+
+   ```yaml
+   issues:
+     enabled: true
+     minSeverity: High
+     assignees: "my-fixer-login"
+     repos: "my-org/my-service"
+     # Only for products not named owner/repo, one entry per line or separated by ";":
+     productMap: "my-service = my-org/my-service"
+   ```
+
+2. Upgrade the release:
+
+   ```bash
+   helm upgrade ponvara charts/ponvara --namespace security --reuse-values \
+     -f issues-values.yaml
+   ```
+
+3. Start a run now instead of waiting for `:30`:
+
+   ```bash
+   kubectl create job --from=cronjob/ponvara-issues ponvara-issues-first -n security
+   kubectl logs -n security job/ponvara-issues-first --follow
+   ```
+
+## Verify
+
+The log names each issue it filed and ends with a summary:
+
+```text
+ponvara: [my-org/my-service] finding 4812 -> https://github.com/my-org/my-service/issues/57
+ponvara: done: 1 issue(s) filed, 0 skipped, 1 product(s) mapped
+```
+
+`1 product(s) mapped` counts the products that resolved to an allowed repository. If it's `0`,
+no product name matched: check the names in DefectDojo against `issues.productMap`.
+
+On GitHub the issue carries the `ponvara` and `security` labels, is assigned to your login, and
+the finding in DefectDojo has a note `Ponvara filed <issue url> for this finding.` Run the job
+again and nothing new is filed for the same finding. The issue format is in
+[Issue format](../reference/issue-format.md).
+
+When it looks right, widen it: empty `issues.repos` lets it file in any repository a product
+resolves to.
+
+## Hand the issues to Nievah
+
+Set `issues.assignees` to a login Nievah watches (one of her `ISSUE_ASSIGNEE_LOGINS`). Nievah
+plans and fixes an issue when it's assigned to that login, and holds the fix's pull request
+review to the `ponvara:sla` date. The full contract is on the
+[Nievah integration page](../integrations/nievah.md).
+
+## Undo
+
+Turn the CronJob off again. Issues already filed stay open; close them on GitHub if you want.
+
+```bash
+helm upgrade ponvara charts/ponvara --namespace security --reuse-values \
+  --set issues.enabled=false
+```
+
+## If something goes wrong
+
+| Log line | Cause | Fix |
+| --- | --- | --- |
+| `ISSUES_GITHUB_TOKEN (or GITHUB_TOKEN, or GITHUB_APP_ID) is empty; aborting` | no token reached the pod | provision the OCI Vault key and check `kubectl get externalsecret -n security` |
+| `GITHUB_APP_ID is set but GITHUB_APP_PRIVATE_KEY is empty; aborting` | the App's key didn't reach the pod | provision `ponvara-github-app-private-key` |
+| `ISSUES_MIN_SEVERITY '<value>' is not one of critical, high, medium, low, info; aborting` | a typo in `issues.minSeverity` | use one of the listed values (any case) |
+| `ISSUES_MAX_PER_RUN and ISSUES_MAX_OPEN_PER_REPO must be at least 1` | a cap set to `0` | set it to 1 or more, or turn the push off |
+| `[<product>] read failed; skipping: ...` | DefectDojo or GitHub refused a read, often a token without access to that repository, or `the GitHub App is not installed on <owner>` | give the token or App Issues access there, or leave the repository out |
+| `WARNING <url> filed without assignee(s) <logins>` | GitHub couldn't assign that login | make the login a collaborator on the repository |
+| `WARNING 500+ open findings; only the 500 most severe were read this run` | a product with more than 500 open findings | nothing is lost at the top: the least severe wait |
+
+More symptoms are in [Troubleshooting](../operations/troubleshooting.md). Every setting is in
+[Configuration](../reference/configuration.md#issue-push).

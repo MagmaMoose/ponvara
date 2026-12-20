@@ -1,7 +1,7 @@
 # Ponvara
 
-[![CI](https://github.com/MagmaMoose/ponvara/actions/workflows/ci.yml/badge.svg)](https://github.com/MagmaMoose/ponvara/actions/workflows/ci.yml)
-[![Docs](https://img.shields.io/badge/docs-ponvara-3f51b5)](https://magmamoose.github.io/ponvara/)
+[![Quality](https://github.com/MagmaMoose/ponvara/actions/workflows/quality.yml/badge.svg)](https://github.com/MagmaMoose/ponvara/actions/workflows/quality.yml)
+[![Docs](https://img.shields.io/badge/docs-ponvara-3f51b5)](https://docs.magmamoose.com/ponvara/)
 [![License](https://img.shields.io/github/license/MagmaMoose/ponvara)](LICENSE)
 
 > **A finding bus: pull findings from sources that cannot reach DefectDojo, and reimport
@@ -25,6 +25,7 @@ GitHub. They meet at a scheduler; neither imports the other.
 ```sh
 helm install ponvara charts/ponvara \
   --namespace security --create-namespace \
+  --set image.tag=vX.Y.Z \
   --set defectDojo.url=https://defectdojo.example.com \
   --set dependencyTrack.url=https://dtrack.example.com
 ```
@@ -37,9 +38,10 @@ first with `helm template ponvara charts/ponvara`.
 
 | | |
 | --- | --- |
-| [Overview](https://magmamoose.github.io/ponvara/) | Architecture, why the REST API rather than the Django ORM, how it fits the security programme |
-| [Design](https://magmamoose.github.io/ponvara/DESIGN/) | The full design document |
-| [Roadmap](https://magmamoose.github.io/ponvara/explanation/roadmap/) | What is built, what is next, and what is still undecided |
+| [Overview](https://docs.magmamoose.com/ponvara/) | What it does, a first run, and where to go next |
+| [Integrations](https://docs.magmamoose.com/ponvara/integrations/) | How it fits with Chargate, Diatreme, Draventis, Nievah and the other Magma Moose tools |
+| [Design](https://docs.magmamoose.com/ponvara/DESIGN/) | The full design document |
+| [Roadmap](https://docs.magmamoose.com/ponvara/explanation/roadmap/) | What is built, what is next, and what is still undecided |
 
 ## Status
 
@@ -51,7 +53,8 @@ FastAPI service is Phase 3 work. Maturity is claimed on the roadmap and nowhere 
 
 **Ponvara** routes findings between systems ·
 [draventis](https://github.com/MagmaMoose/draventis) scans what is deployed ·
-[Chargate](https://github.com/MagmaMoose/chargate) gates security at the pull request
+[Chargate](https://github.com/MagmaMoose/chargate) gates security at the pull request ·
+[Nievah](https://docs.magmamoose.com/nievah/) fixes the issues Ponvara files
 
 ## Security · Contributing · License
 
