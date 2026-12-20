@@ -146,6 +146,7 @@ def _run_issue_push(config: Config) -> int:
                 mapped=product_map(config.issues_product_map),
                 max_per_run=config.issues_max_per_run,
                 max_open_per_repo=config.issues_max_open_per_repo,
+                only_repos=config.issues_repo_list(),
                 site_url=config.dd_site_url,
                 log=log.info,
             )

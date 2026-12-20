@@ -51,6 +51,8 @@ spec:
                   value: {{ .Values.issues.labels | quote }}
                 - name: ISSUES_PRODUCT_MAP
                   value: {{ .Values.issues.productMap | quote }}
+                - name: ISSUES_REPOS
+                  value: {{ .Values.issues.repos | quote }}
                 - name: ISSUES_MAX_PER_RUN
                   value: {{ .Values.issues.maxPerRun | quote }}
                 - name: ISSUES_MAX_OPEN_PER_REPO

@@ -31,6 +31,7 @@ backoffLimit: 1 # retry a failed pod once
 activeDeadlineSeconds: 1800 # kill pods that run longer than 30 minutes
 
 dependencyTrack:
+  enabled: true # false leaves out the Dependency-Track sync CronJob
   url: http://dependency-track-api-server.security.svc.cluster.local:8080
 
 defectDojo:
@@ -90,6 +91,8 @@ that the pods read.
 
 - **Default:** Every hour at `:00` (`0 * * * *`)
 - **Why:** Reimport scan dedupes findings, so hourly is safe. Original legacy job was hourly.
+- `dependencyTrack.enabled: false` leaves this CronJob out, for a cluster where another job
+  still feeds DefectDojo from Dependency-Track and only the GitHub paths are wanted.
 
 ### GitHub Advanced Security sync
 
@@ -101,6 +104,8 @@ that the pods read.
 - **Default:** Off. With `issues.enabled`, every hour at `:30` (`30 * * * *`)
 - **Why:** After the syncs, so a new finding is filed within the hour. The caps (`issues.maxPerRun`,
   `issues.maxOpenPerRepo`) bound each run, and the token comes from `issuesGithubTokenRef`.
+- `issues.repos` limits filing to a list of `owner/repo`, so a rollout can start with one
+  repository while the token can reach more.
 
 All three are configurable via `schedule`, `github.schedule` and `issues.schedule` in
 `values.yaml`.

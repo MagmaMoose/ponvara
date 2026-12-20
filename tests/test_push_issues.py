@@ -258,3 +258,17 @@ def test_a_product_under_the_read_cap_says_nothing_about_it():
     logs = []
     _push(FakeDojo({"o/r": [_raw(1)]}), FakeIssues(), log=logs.append)
     assert not any("most severe" in m for m in logs)
+
+
+def test_only_repos_limits_filing_to_the_allowlist():
+    dd = FakeDojo({"o/r": [_raw(1)], "a/b": [_raw(2)]}, products=["o/r", "a/b"])
+    gh = FakeIssues()
+    _push(dd, gh, only_repos=["A/B"])
+    assert [c["repo"] for c in gh.created] == ["a/b"]
+
+
+def test_no_allowlist_means_any_repository():
+    dd = FakeDojo({"o/r": [_raw(1)], "a/b": [_raw(2)]}, products=["o/r", "a/b"])
+    gh = FakeIssues()
+    _push(dd, gh)
+    assert sorted(c["repo"] for c in gh.created) == ["a/b", "o/r"]

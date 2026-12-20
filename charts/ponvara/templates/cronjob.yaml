@@ -1,3 +1,4 @@
+{{- if .Values.dependencyTrack.enabled }}
 # kics-scan ignore
 apiVersion: batch/v1
 kind: CronJob
@@ -50,3 +51,4 @@ spec:
                       name: {{ include "ponvara.fullname" . }}
                       key: DEFECTDOJO_TOKEN
               resources: {{- toYaml .Values.resources | nindent 16 }}
+{{- end }}

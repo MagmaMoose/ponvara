@@ -26,3 +26,10 @@ def test_push_issues_refuses_an_unknown_severity(monkeypatch):
     monkeypatch.setenv("DEFECTDOJO_TOKEN", "t")
     monkeypatch.setenv("ISSUES_MIN_SEVERITY", "Hgh")
     assert main(["push-issues"]) == 1
+
+
+def test_issue_repos_allowlist_is_parsed(monkeypatch):
+    from ponvara.config import Config
+
+    monkeypatch.setenv("ISSUES_REPOS", "CalebSargeant/timesheet, a/b")
+    assert Config().issues_repo_list() == ["calebsargeant/timesheet", "a/b"]
