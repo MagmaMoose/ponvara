@@ -17,12 +17,14 @@ values, and the secrets come from an ExternalSecret that pulls from OCI Vault.
 | `DD_ENGAGEMENT` | string | `Dependency Track` | no | DefectDojo engagement name for Dependency-Track findings. |
 | `DD_SITE_URL` | string | `https://defectdojo.magmamoose.com` | no | DefectDojo web address, used for finding links in the issues `push-issues` files. |
 | `GITHUB_API_URL` | string | `https://api.github.com` | no | GitHub API base URL. Use for self-hosted GitHub Enterprise. |
-| `GITHUB_TOKEN` | string | (empty) | yes (if using `sync-github`) | GitHub personal access token. Required for `ponvara sync-github`. |
+| `GITHUB_TOKEN` | string | (empty) | yes (for `sync-github`, unless `GITHUB_APP_ID`) | GitHub token for `ponvara sync-github`. Not read when `GITHUB_APP_ID` is set. |
+| `GITHUB_APP_ID` | string | (empty) | no | Authenticate both GitHub commands as this GitHub App instead of a token. Ponvara mints an installation token per repository owner, so the App must be installed on each owner. |
+| `GITHUB_APP_PRIVATE_KEY` | string | (empty) | yes (with `GITHUB_APP_ID`) | The App's PEM private key. Literal `\n` escapes are accepted. |
 | `GITHUB_REPOS` | string | (empty) | no | Explicit list of repositories, separated by commas or spaces (e.g., `owner/repo,owner/repo2`). Takes precedence over `GITHUB_ORG`. |
 | `GITHUB_ORG` | string | (empty) | no | GitHub organization to enumerate. Ponvara syncs every non-archived repository in it. Used only if `GITHUB_REPOS` is empty. At least one of these must be set for `ponvara sync-github`. |
 | `DD_GITHUB_PRODUCT_TYPE` | string | `GitHub Advanced Security` | no | DefectDojo product type for GitHub findings. |
 | `DD_GITHUB_ENGAGEMENT` | string | `GHAS` | no | DefectDojo engagement name for GitHub findings. |
-| `ISSUES_GITHUB_TOKEN` | string | (empty) | yes (for `push-issues`, else `GITHUB_TOKEN`) | Token with Issues read and write on the repositories `push-issues` files into. Falls back to `GITHUB_TOKEN`. |
+| `ISSUES_GITHUB_TOKEN` | string | (empty) | yes (for `push-issues`, else `GITHUB_TOKEN`, unless `GITHUB_APP_ID`) | Token with Issues read and write on the repositories `push-issues` files into. Falls back to `GITHUB_TOKEN`. Not read when `GITHUB_APP_ID` is set. |
 | `ISSUES_MIN_SEVERITY` | string | `High` | no | Lowest severity `push-issues` files: `Critical`, `High`, `Medium`, `Low` or `Info`. |
 | `ISSUES_VERIFIED_ONLY` | boolean | `false` | no | File only findings a person verified in DefectDojo. |
 | `ISSUES_ASSIGNEES` | string | (empty) | no | Logins to assign each issue to, separated by commas or spaces. GitHub drops a login that cannot be assigned. |
@@ -53,7 +55,8 @@ repository for the complete configuration, including:
 
 ## Secrets handling
 
-All secret values (`DTRACK_API_KEY`, `DEFECTDOJO_TOKEN`, `GITHUB_TOKEN`, `ISSUES_GITHUB_TOKEN`) are
+All secret values (`DTRACK_API_KEY`, `DEFECTDOJO_TOKEN`, `GITHUB_TOKEN`, `ISSUES_GITHUB_TOKEN`,
+`GITHUB_APP_PRIVATE_KEY`) are
 sourced from OCI Vault via ExternalSecrets Operator. The DefectDojo token **must be provisioned in
 advance** as a DefectDojo service user: Ponvara does not mint tokens.
 

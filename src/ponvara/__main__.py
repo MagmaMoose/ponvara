@@ -23,6 +23,7 @@ from ponvara.config import Config
 from ponvara.defectdojo import DefectDojoClient
 from ponvara.dependencytrack import DependencyTrackClient
 from ponvara.github import GitHubClient
+from ponvara.github_app import AppTokens, TokenSource
 from ponvara.github_issues import GitHubIssuesClient
 from ponvara.push_issues import SEVERITIES, product_map, run_issue_push, valid_severity
 from ponvara.sync import run_sync
@@ -66,9 +67,31 @@ def _run_dt_sync(config: Config) -> int:
     return 0
 
 
+def _github_auth(config: Config, client: httpx.Client, token: str) -> TokenSource:
+    """The GitHub App when GITHUB_APP_ID is set, else the given token."""
+    if config.github_app_id:
+        return AppTokens(
+            config.github_api_url,
+            config.github_app_id,
+            config.github_app_private_key,
+            client=client,
+            timeout=min(config.http_timeout, 60.0),
+        )
+    return token
+
+
+def _app_config_error(config: Config) -> str | None:
+    if config.github_app_id and not config.github_app_private_key:
+        return "GITHUB_APP_ID is set but GITHUB_APP_PRIVATE_KEY is empty; aborting"
+    return None
+
+
 def _run_github_sync(config: Config) -> int:
-    if not config.github_token:
-        log.error("GITHUB_TOKEN is empty; aborting")
+    if (problem := _app_config_error(config)) is not None:
+        log.error(problem)
+        return 1
+    if not config.github_app_id and not config.github_token:
+        log.error("GITHUB_TOKEN (or GITHUB_APP_ID) is empty; aborting")
         return 1
     if not config.defectdojo_token:
         log.error("DEFECTDOJO_TOKEN is empty; aborting")
@@ -80,7 +103,7 @@ def _run_github_sync(config: Config) -> int:
     with httpx.Client(verify=config.verify_ssl) as client:
         gh = GitHubClient(
             config.github_api_url,
-            config.github_token,
+            _github_auth(config, client, config.github_token),
             client=client,
             timeout=config.http_timeout,
         )
@@ -107,9 +130,12 @@ def _run_github_sync(config: Config) -> int:
 
 
 def _run_issue_push(config: Config) -> int:
+    if (problem := _app_config_error(config)) is not None:
+        log.error(problem)
+        return 1
     token = config.issues_github_token or config.github_token
-    if not token:
-        log.error("ISSUES_GITHUB_TOKEN (or GITHUB_TOKEN) is empty; aborting")
+    if not config.github_app_id and not token:
+        log.error("ISSUES_GITHUB_TOKEN (or GITHUB_TOKEN, or GITHUB_APP_ID) is empty; aborting")
         return 1
     if not config.defectdojo_token:
         log.error("DEFECTDOJO_TOKEN is empty; aborting")
@@ -133,7 +159,10 @@ def _run_issue_push(config: Config) -> int:
             timeout=config.http_timeout,
         )
         gh = GitHubIssuesClient(
-            config.github_api_url, token, client=client, timeout=config.http_timeout
+            config.github_api_url,
+            _github_auth(config, client, token),
+            client=client,
+            timeout=config.http_timeout,
         )
         try:
             run_issue_push(

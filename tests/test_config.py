@@ -33,3 +33,14 @@ def test_issue_repos_allowlist_is_parsed(monkeypatch):
 
     monkeypatch.setenv("ISSUES_REPOS", "CalebSargeant/timesheet, a/b")
     assert Config().issues_repo_list() == ["calebsargeant/timesheet", "a/b"]
+
+
+def test_github_commands_refuse_an_app_id_without_its_key(monkeypatch):
+    from ponvara.__main__ import main
+
+    monkeypatch.setenv("GITHUB_APP_ID", "123")
+    monkeypatch.delenv("GITHUB_APP_PRIVATE_KEY", raising=False)
+    monkeypatch.setenv("DEFECTDOJO_TOKEN", "x")
+    monkeypatch.setenv("GITHUB_REPOS", "o/r")
+    assert main(["sync-github"]) == 1
+    assert main(["push-issues"]) == 1

@@ -18,6 +18,7 @@ from __future__ import annotations
 import httpx
 
 from ponvara import __version__
+from ponvara.github_app import TokenSource, token_for
 
 _USER_AGENT = f"ponvara/{__version__} (+https://github.com/MagmaMoose/ponvara)"
 _API_VERSION = "2022-11-28"
@@ -31,7 +32,7 @@ class GitHubClient:
     def __init__(
         self,
         base_url: str,
-        token: str,
+        token: TokenSource,
         *,
         client: httpx.Client,
         timeout: float = 300.0,
@@ -41,15 +42,15 @@ class GitHubClient:
         self._client = client
         self._timeout = timeout
 
-    def _headers(self, accept: str = "application/vnd.github+json") -> dict[str, str]:
+    def _headers(self, owner: str, accept: str = "application/vnd.github+json") -> dict[str, str]:
         return {
-            "Authorization": f"Bearer {self._token}",
+            "Authorization": f"Bearer {token_for(self._token, owner)}",
             "Accept": accept,
             "X-GitHub-Api-Version": _API_VERSION,
             "User-Agent": _USER_AGENT,
         }
 
-    def _paginate(self, url: str, params: dict[str, str | int]) -> list[dict] | None:
+    def _paginate(self, owner: str, url: str, params: dict[str, str | int]) -> list[dict] | None:
         """Follow RFC-5988 ``Link: rel="next"`` pagination; None if feed is disabled."""
         out: list[dict] = []
         page: str | None = url
@@ -57,7 +58,7 @@ class GitHubClient:
         while page:
             resp = self._client.get(
                 page,
-                headers=self._headers(),
+                headers=self._headers(owner),
                 params=params if first else None,
                 timeout=self._timeout,
             )
@@ -72,6 +73,7 @@ class GitHubClient:
     def list_org_repos(self, org: str) -> list[str]:
         """``owner/repo`` for every non-archived repo in the org (paginated)."""
         repos = self._paginate(
+            org,
             f"{self._base}/orgs/{org}/repos",
             {"per_page": 100, "type": "all"},
         )
@@ -85,7 +87,7 @@ class GitHubClient:
         """
         analyses = self._client.get(
             f"{self._base}/repos/{owner}/{repo}/code-scanning/analyses",
-            headers=self._headers(),
+            headers=self._headers(owner),
             params={"per_page": 1, "sort": "created", "direction": "desc"},
             timeout=self._timeout,
         )
@@ -98,7 +100,7 @@ class GitHubClient:
         analysis_id = items[0]["id"]
         sarif = self._client.get(
             f"{self._base}/repos/{owner}/{repo}/code-scanning/analyses/{analysis_id}",
-            headers=self._headers(accept="application/sarif+json"),
+            headers=self._headers(owner, accept="application/sarif+json"),
             timeout=self._timeout,
         )
         if sarif.status_code in _DISABLED_STATUSES:
@@ -109,6 +111,7 @@ class GitHubClient:
     def dependabot_alerts(self, owner: str, repo: str) -> list[dict] | None:
         """Open Dependabot (SCA) alerts for the repo; None if feed is disabled."""
         return self._paginate(
+            owner,
             f"{self._base}/repos/{owner}/{repo}/dependabot/alerts",
             {"state": "open", "per_page": 100},
         )
@@ -116,6 +119,7 @@ class GitHubClient:
     def secret_scanning_alerts(self, owner: str, repo: str) -> list[dict] | None:
         """Open secret-scanning alerts for the repo; None if feed is disabled."""
         return self._paginate(
+            owner,
             f"{self._base}/repos/{owner}/{repo}/secret-scanning/alerts",
             {"state": "open", "per_page": 100},
         )

@@ -28,6 +28,11 @@ class Config(BaseSettings):
     # scanning (SARIF) + Dependabot + secret scanning and reimports into DefectDojo.
     github_api_url: str = "https://api.github.com"
     github_token: str = ""
+    # A GitHub App instead of a token (both GitHub commands): its id and PEM private key.
+    # When the id is set, Ponvara mints an installation token per repository owner and
+    # GITHUB_TOKEN / ISSUES_GITHUB_TOKEN are not read.
+    github_app_id: str = ""
+    github_app_private_key: str = ""
     # Explicit "owner/repo" list (comma-separated) OR an org to enumerate. If both
     # are set, the explicit list wins.
     github_repos: str = ""
