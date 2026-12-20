@@ -17,7 +17,11 @@ At the end you'll have a CronJob that runs hourly at `:30`, after the syncs, and
   repository. Every product `ponvara sync-github` creates is already named `owner/repo`.
 - A GitHub token with Issues read and write on every repository it may file into, stored in OCI
   Vault under `ponvara-issues-github-token` (or the key you set in
-  `externalSecrets.issuesGithubTokenRef`).
+  `externalSecrets.issuesGithubTokenRef`). Or use the GitHub App instead: set
+  `githubApp.appId`, store its key under `ponvara-github-app-private-key`, and install it on
+  every owner it files into with Issues read and write (see
+  [Sign in as the GitHub App](../reference/deployment.md#sign-in-as-the-github-app)). Issues are
+  then opened by the App rather than by a user.
 - The DefectDojo token the chart already uses. It also needs to read products and findings and
   add notes to findings.
 
@@ -107,10 +111,11 @@ helm upgrade ponvara charts/ponvara --namespace security --reuse-values \
 
 | Log line | Cause | Fix |
 | --- | --- | --- |
-| `ISSUES_GITHUB_TOKEN (or GITHUB_TOKEN) is empty; aborting` | no token reached the pod | provision the OCI Vault key and check `kubectl get externalsecret -n security` |
+| `ISSUES_GITHUB_TOKEN (or GITHUB_TOKEN, or GITHUB_APP_ID) is empty; aborting` | no token reached the pod | provision the OCI Vault key and check `kubectl get externalsecret -n security` |
+| `GITHUB_APP_ID is set but GITHUB_APP_PRIVATE_KEY is empty; aborting` | the App's key didn't reach the pod | provision `ponvara-github-app-private-key` |
 | `ISSUES_MIN_SEVERITY '<value>' is not one of critical, high, medium, low, info; aborting` | a typo in `issues.minSeverity` | use one of the listed values (any case) |
 | `ISSUES_MAX_PER_RUN and ISSUES_MAX_OPEN_PER_REPO must be at least 1` | a cap set to `0` | set it to 1 or more, or turn the push off |
-| `[<product>] read failed; skipping: ...` | DefectDojo or GitHub refused a read, often a token without access to that repository | give the token Issues access there, or leave the repository out |
+| `[<product>] read failed; skipping: ...` | DefectDojo or GitHub refused a read, often a token without access to that repository, or `the GitHub App is not installed on <owner>` | give the token or App Issues access there, or leave the repository out |
 | `WARNING <url> filed without assignee(s) <logins>` | GitHub couldn't assign that login | make the login a collaborator on the repository |
 | `WARNING 500+ open findings; only the 500 most severe were read this run` | a product with more than 500 open findings | nothing is lost at the top: the least severe wait |
 

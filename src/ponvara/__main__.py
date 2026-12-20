@@ -17,12 +17,14 @@ import argparse
 import logging
 
 import httpx
+import jwt
 
 from ponvara import __version__
 from ponvara.config import Config
 from ponvara.defectdojo import DefectDojoClient
 from ponvara.dependencytrack import DependencyTrackClient
 from ponvara.github import GitHubClient
+from ponvara.github_app import AppTokens, TokenSource
 from ponvara.github_issues import GitHubIssuesClient
 from ponvara.push_issues import SEVERITIES, product_map, run_issue_push, valid_severity
 from ponvara.sync import run_sync
@@ -66,9 +68,38 @@ def _run_dt_sync(config: Config) -> int:
     return 0
 
 
+def _github_auth(config: Config, client: httpx.Client, token: str) -> TokenSource | None:
+    """The GitHub App when GITHUB_APP_ID is set, else the given token; None (logged) when the
+    App's key cannot sign, so a bad key fails the run instead of skipping every repository."""
+    if not config.github_app_id:
+        return token
+    app = AppTokens(
+        config.github_api_url,
+        config.github_app_id,
+        config.github_app_private_key,
+        client=client,
+        timeout=min(config.http_timeout, 60.0),
+    )
+    try:
+        app.check()
+    except (jwt.PyJWTError, ValueError, TypeError) as exc:
+        log.error("GITHUB_APP_PRIVATE_KEY cannot sign a JWT; aborting: %s", type(exc).__name__)
+        return None
+    return app
+
+
+def _app_config_error(config: Config) -> str | None:
+    if config.github_app_id and not config.github_app_private_key:
+        return "GITHUB_APP_ID is set but GITHUB_APP_PRIVATE_KEY is empty; aborting"
+    return None
+
+
 def _run_github_sync(config: Config) -> int:
-    if not config.github_token:
-        log.error("GITHUB_TOKEN is empty; aborting")
+    if (problem := _app_config_error(config)) is not None:
+        log.error(problem)
+        return 1
+    if not config.github_app_id and not config.github_token:
+        log.error("GITHUB_TOKEN (or GITHUB_APP_ID) is empty; aborting")
         return 1
     if not config.defectdojo_token:
         log.error("DEFECTDOJO_TOKEN is empty; aborting")
@@ -78,9 +109,12 @@ def _run_github_sync(config: Config) -> int:
         return 1
 
     with httpx.Client(verify=config.verify_ssl) as client:
+        auth = _github_auth(config, client, config.github_token)
+        if auth is None:
+            return 1
         gh = GitHubClient(
             config.github_api_url,
-            config.github_token,
+            auth,
             client=client,
             timeout=config.http_timeout,
         )
@@ -92,7 +126,7 @@ def _run_github_sync(config: Config) -> int:
         )
         try:
             repos = config.github_repo_list() or gh.list_org_repos(config.github_org)
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, LookupError) as exc:
             log.error("failed to resolve the GitHub repo list; aborting: %s", exc)
             return 1
         run_github_sync(
@@ -107,9 +141,12 @@ def _run_github_sync(config: Config) -> int:
 
 
 def _run_issue_push(config: Config) -> int:
+    if (problem := _app_config_error(config)) is not None:
+        log.error(problem)
+        return 1
     token = config.issues_github_token or config.github_token
-    if not token:
-        log.error("ISSUES_GITHUB_TOKEN (or GITHUB_TOKEN) is empty; aborting")
+    if not config.github_app_id and not token:
+        log.error("ISSUES_GITHUB_TOKEN (or GITHUB_TOKEN, or GITHUB_APP_ID) is empty; aborting")
         return 1
     if not config.defectdojo_token:
         log.error("DEFECTDOJO_TOKEN is empty; aborting")
@@ -126,6 +163,9 @@ def _run_issue_push(config: Config) -> int:
         return 1
 
     with httpx.Client(verify=config.verify_ssl) as client:
+        auth = _github_auth(config, client, token)
+        if auth is None:
+            return 1
         dd = DefectDojoClient(
             config.defectdojo_url,
             config.defectdojo_token,
@@ -133,7 +173,10 @@ def _run_issue_push(config: Config) -> int:
             timeout=config.http_timeout,
         )
         gh = GitHubIssuesClient(
-            config.github_api_url, token, client=client, timeout=config.http_timeout
+            config.github_api_url,
+            auth,
+            client=client,
+            timeout=config.http_timeout,
         )
         try:
             run_issue_push(

@@ -37,9 +37,11 @@ Syncs GitHub Advanced Security findings into DefectDojo.
 ponvara sync-github
 ```
 
-Requires `GITHUB_TOKEN` and `DEFECTDOJO_TOKEN`. Must also set either `GITHUB_REPOS` (explicit list)
-or `GITHUB_ORG` (enumerate all repositories). Reads code scanning (SARIF), Dependabot, and secret
-scanning from each repository and reimports into DefectDojo. Each feed is imported on its own, so a
+Requires `DEFECTDOJO_TOKEN` and either `GITHUB_TOKEN` or a GitHub App (`GITHUB_APP_ID` and
+`GITHUB_APP_PRIVATE_KEY`, see [GitHub App](configuration.md#github-app)). Must also set either
+`GITHUB_REPOS` (explicit list) or `GITHUB_ORG` (enumerate all repositories). Reads code
+scanning (SARIF), Dependabot, and secret scanning from each repository and reimports into
+DefectDojo. Each feed is imported on its own, so a
 failed feed is logged and skipped while the other feeds for that repository still run. When
 `GITHUB_ORG` enumerates the organization, archived repositories are left out.
 
@@ -60,9 +62,10 @@ Files a GitHub issue for each new DefectDojo finding and assigns it to whoever f
 ponvara push-issues
 ```
 
-Requires `DEFECTDOJO_TOKEN` and `ISSUES_GITHUB_TOKEN` (or `GITHUB_TOKEN`), a token with Issues read
-and write on every repository it files into. For each DefectDojo product whose name is a GitHub
-`owner/repo` (every product `sync-github` creates is), or that `ISSUES_PRODUCT_MAP` maps to one:
+Requires `DEFECTDOJO_TOKEN` and either `ISSUES_GITHUB_TOKEN` (or `GITHUB_TOKEN`), a token with
+Issues read and write on every repository it files into, or the GitHub App. For each DefectDojo
+product whose name is a GitHub `owner/repo` (every product `sync-github` creates is), or
+that `ISSUES_PRODUCT_MAP` maps to one:
 
 1. It reads the findings that are active, not a false positive, not risk accepted and not a
    duplicate, at `ISSUES_MIN_SEVERITY` or worse (verified too, with `ISSUES_VERIFIED_ONLY`).

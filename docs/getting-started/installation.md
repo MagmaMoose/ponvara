@@ -59,6 +59,12 @@ The full steps, with verification, are in
 Provision `ponvara-issues-github-token` in OCI Vault and follow
 [File issues for findings](../guides/file-issues-for-findings.md). It's off by default.
 
+### Signing in as a GitHub App
+
+Both GitHub commands can sign in as a GitHub App instead of with the two tokens: set
+`githubApp.appId` and provision `ponvara-github-app-private-key`. See
+[Sign in as the GitHub App](../reference/deployment.md#sign-in-as-the-github-app).
+
 ## From source
 
 For development or testing locally:

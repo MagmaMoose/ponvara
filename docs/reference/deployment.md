@@ -48,6 +48,7 @@ Secret `ponvara`.
 | `github.org` | `""` | Sets `GITHUB_ORG`. |
 | `github.productType` | `GitHub Advanced Security` | Sets `DD_GITHUB_PRODUCT_TYPE`. |
 | `github.engagement` | `GHAS` | Sets `DD_GITHUB_ENGAGEMENT`. |
+| `githubApp.appId` | `""` | Sets `GITHUB_APP_ID` on both GitHub CronJobs, which then sign in as the GitHub App with `GITHUB_APP_PRIVATE_KEY` instead of `GITHUB_TOKEN` or `ISSUES_GITHUB_TOKEN`. See [GitHub App](configuration.md#github-app). |
 | `issues.enabled` | `false` | Adds the issue push CronJob and its token. |
 | `issues.schedule` | `"30 * * * *"` | Hourly at `:30`, after the syncs. |
 | `issues.apiUrl` | `https://api.github.com` | Sets `GITHUB_API_URL` for the issue push. |
@@ -66,8 +67,9 @@ Secret `ponvara`.
 | `externalSecrets.refreshInterval` | `"1h"` | How often the Secret is refreshed from the store. |
 | `externalSecrets.dtrackApiKeyRef` | `dependency-track-api-key` | Store key for `DTRACK_API_KEY`. Always requested. |
 | `externalSecrets.defectDojoTokenRef` | `ponvara-dd-token` | Store key for `DEFECTDOJO_TOKEN`. Always requested. |
-| `externalSecrets.githubTokenRef` | `ponvara-github-token` | Store key for `GITHUB_TOKEN`, requested only with `github.enabled`. |
-| `externalSecrets.issuesGithubTokenRef` | `ponvara-issues-github-token` | Store key for `ISSUES_GITHUB_TOKEN`, requested only with `issues.enabled`. |
+| `externalSecrets.githubTokenRef` | `ponvara-github-token` | Store key for `GITHUB_TOKEN`, requested only with `github.enabled` and no `githubApp.appId`. |
+| `externalSecrets.issuesGithubTokenRef` | `ponvara-issues-github-token` | Store key for `ISSUES_GITHUB_TOKEN`, requested only with `issues.enabled` and no `githubApp.appId`. |
+| `externalSecrets.githubAppPrivateKeyRef` | `ponvara-github-app-private-key` | Store key for `GITHUB_APP_PRIVATE_KEY`, requested only with `githubApp.appId` and `github.enabled` or `issues.enabled`. The two token keys are then not requested. |
 | `nodeSelector` | `node-role.kubernetes.io/worker: ""` | Where the pods run. |
 | `resources` | requests `cpu: 50m`, `memory: 128Mi`; limits `memory: 256Mi` | No CPU limit, on purpose. |
 | `podSecurityContext` | `runAsNonRoot: true`, `runAsUser: 10001`, `seccompProfile: RuntimeDefault` | Pod security context. |
@@ -77,7 +79,22 @@ The chart doesn't set `HTTP_TIMEOUT` or `VERIFY_SSL`; the CronJobs use the defau
 [Configuration](configuration.md#http).
 
 If you create Secret `ponvara` yourself, give it the keys `DTRACK_API_KEY`, `DEFECTDOJO_TOKEN`,
-and `GITHUB_TOKEN` or `ISSUES_GITHUB_TOKEN` for the CronJobs you turn on.
+and either `GITHUB_APP_PRIVATE_KEY` (with `githubApp.appId`) or `GITHUB_TOKEN` and
+`ISSUES_GITHUB_TOKEN` for the CronJobs you turn on.
+
+## Sign in as the GitHub App
+
+Both GitHub CronJobs use a token by default. To use the GitHub App instead, store the App's PEM
+private key in OCI Vault under `ponvara-github-app-private-key` and set its id:
+
+```bash
+helm upgrade ponvara charts/ponvara --namespace security --reuse-values \
+  --set githubApp.appId=<your-app-id>
+```
+
+Install the App on every repository owner Ponvara reads from or files into. Its permissions and
+failure messages are in [Configuration](configuration.md#github-app). To go back to tokens, set
+`githubApp.appId=""`.
 
 ## Schedules
 

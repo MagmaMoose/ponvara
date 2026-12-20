@@ -81,5 +81,7 @@ Each case, with the exact messages, is in [Troubleshooting](../operations/troubl
 
 - Pull GitHub's alerts in too: [Sync GitHub Advanced Security](../guides/sync-github-advanced-security.md).
 - Turn findings into assigned issues: [File issues for findings](../guides/file-issues-for-findings.md).
+- Sign in to GitHub as an App instead of with tokens:
+  [Sign in as the GitHub App](../reference/deployment.md#sign-in-as-the-github-app).
 - Every setting: [Configuration](../reference/configuration.md) and
   [Helm chart](../reference/deployment.md).

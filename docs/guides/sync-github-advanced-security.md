@@ -16,7 +16,10 @@ second CronJob that runs every 6 hours and one DefectDojo product per repository
 - A GitHub token that can read code scanning alerts, Dependabot alerts and secret scanning
   alerts on those repositories, and list the organization's repositories if you use `org`.
   Store it in OCI Vault under `ponvara-github-token` (or the key you set in
-  `externalSecrets.githubTokenRef`).
+  `externalSecrets.githubTokenRef`). Or use the GitHub App instead of a token: set
+  `githubApp.appId`, store its key under `ponvara-github-app-private-key`, and install it on
+  every owner you sync, with read access to code scanning, Dependabot and secret scanning alerts
+  (see [Sign in as the GitHub App](../reference/deployment.md#sign-in-as-the-github-app)).
 - For GitHub Enterprise Server, your API address, for example
   `https://github.example.com/api/v3`.
 
@@ -88,11 +91,13 @@ Findings already in DefectDojo stay there.
 
 | Log line | Cause | Fix |
 | --- | --- | --- |
-| `GITHUB_TOKEN is empty; aborting` | the token didn't reach the pod | provision the OCI Vault key; check `kubectl get externalsecret -n security` |
+| `GITHUB_TOKEN (or GITHUB_APP_ID) is empty; aborting` | the token didn't reach the pod | provision the OCI Vault key; check `kubectl get externalsecret -n security` |
+| `GITHUB_APP_PRIVATE_KEY cannot sign a JWT; aborting: <error>` | the App's key is malformed | store the full PEM key; literal `\n` escapes are fine |
+| `failed to resolve the GitHub repo list; aborting: the GitHub App is not installed on <org>` | `github.org` names an owner without the App | install the App there |
 | `set GITHUB_REPOS (owner/repo,...) or GITHUB_ORG; aborting` | neither `github.repos` nor `github.org` is set | set one |
 | `failed to resolve the GitHub repo list; aborting: ...` | the organization couldn't be listed | check `github.org`, `github.apiUrl` and the token's access |
 | `[<repo>] not an owner/repo; skipping` | an entry in `github.repos` without a `/` | write it as `owner/repo` |
-| `[<repo>] <feed> failed; skipping: ...` | GitHub or DefectDojo returned an error other than `403`/`404` | read the error; the other feeds still ran |
+| `[<repo>] <feed> failed; skipping: ...` | GitHub or DefectDojo returned an error other than `403`/`404`, or the App isn't installed on that owner | read the error; the other feeds still ran |
 
 More in [Troubleshooting](../operations/troubleshooting.md). The settings are in
 [Configuration](../reference/configuration.md#github-advanced-security-sync).

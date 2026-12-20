@@ -37,6 +37,14 @@ Before running Ponvara, provision the required credentials:
   the organization's repositories if you use `GITHUB_ORG`.
 - For GitHub Enterprise Server, also set `GITHUB_API_URL` to your server's API address.
 
+### GitHub App (optional, instead of the tokens)
+
+- A GitHub App installed on every repository owner Ponvara reads from or files into, with
+  Metadata read, plus Code scanning alerts, Dependabot alerts and Secret scanning alerts read
+  for `sync-github`, and Issues read and write for `push-issues`. You need its id and its PEM
+  private key. With an App you don't need the GitHub tokens. See
+  [GitHub App](../reference/configuration.md#github-app).
+
 ### GitHub (optional, only for `ponvara push-issues`)
 
 - A token with Issues read and write on every repository the push may file into. It can be the
@@ -53,6 +61,8 @@ When deploying via Helm chart:
   - `ponvara-dd-token`: the DefectDojo service-user API token
   - `ponvara-github-token`: the GitHub token (only required if `github.enabled=true`)
   - `ponvara-issues-github-token`: the issue push token (only required if `issues.enabled=true`)
+  - `ponvara-github-app-private-key`: the GitHub App's private key, instead of both GitHub
+    tokens, when `githubApp.appId` is set
 - `dependency-track-api-key` is requested even with `dependencyTrack.enabled: false`.
 
 ## Network

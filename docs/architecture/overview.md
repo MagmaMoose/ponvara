@@ -51,7 +51,9 @@ in the repository its product maps to, assigns it, and adds a note to the findin
 `defectdojo.py`, `dependencytrack.py`, `github.py` and `github_issues.py` are thin `httpx`
 clients with no business logic. The readers (`dependencytrack.py`, `github.py`) and the writer
 to GitHub (`github_issues.py`) never import each other. Every request sends
-`User-Agent: ponvara/<version> (+https://github.com/MagmaMoose/ponvara)`.
+`User-Agent: ponvara/<version> (+https://github.com/MagmaMoose/ponvara)`. The two GitHub clients
+take either a fixed token or `github_app.py`, which signs in as the GitHub App and mints an
+installation token per repository owner (see [GitHub App](../reference/configuration.md#github-app)).
 
 ## Where findings land in DefectDojo
 

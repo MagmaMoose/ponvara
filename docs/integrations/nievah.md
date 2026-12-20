@@ -44,7 +44,8 @@ Nievah's side.
    and allowlist the repository with `issue_watch: true`. Leave its deprecated DefectDojo lane
    (`DEFECTDOJO_ENABLED`) off, or the same finding is filed twice by two filers with different
    markers.
-2. On Ponvara: assign the issues to that login only.
+2. On Ponvara: assign the issues to that login only. With `githubApp.appId` set, the App opens
+   the issues; the assignment, not the author, is what Nievah acts on.
 
    ```yaml
    issues:

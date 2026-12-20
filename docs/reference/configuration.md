@@ -1,6 +1,7 @@
 # Configuration
 
-<!-- sources: src/ponvara/config.py, charts/ponvara/values.yaml -->
+<!-- sources: src/ponvara/config.py, src/ponvara/github_app.py, src/ponvara/__main__.py,
+     charts/ponvara/values.yaml -->
 
 Ponvara reads configuration from environment variables. In Kubernetes, the chart sets them from its
 values, and the secrets come from an ExternalSecret that pulls from OCI Vault.
@@ -35,7 +36,7 @@ Read by `ponvara sync-github`. The guide is
 | Variable | Type | Default | Required | Secret | Description |
 | --- | --- | --- | --- | --- | --- |
 | `GITHUB_API_URL` | string | `https://api.github.com` | no | no | GitHub API base URL. Set it for GitHub Enterprise Server, for example `https://github.example.com/api/v3`. Also used by `push-issues`. |
-| `GITHUB_TOKEN` | string | (empty) | **yes** | yes | Token that reads code scanning, Dependabot and secret scanning alerts, sent as `Authorization: Bearer <token>`. `push-issues` falls back to it when `ISSUES_GITHUB_TOKEN` is empty. |
+| `GITHUB_TOKEN` | string | (empty) | **yes**, unless `GITHUB_APP_ID` | yes | Token that reads code scanning, Dependabot and secret scanning alerts, sent as `Authorization: Bearer <token>`. `push-issues` falls back to it when `ISSUES_GITHUB_TOKEN` is empty. Not read when `GITHUB_APP_ID` is set. |
 | `GITHUB_REPOS` | string | (empty) | one of these two | no | Repositories as `owner/repo`, separated by commas or spaces, for example `my-org/my-service,my-org/my-library`. Wins over `GITHUB_ORG`. |
 | `GITHUB_ORG` | string | (empty) | one of these two | no | Organization whose non-archived repositories are all synced. Used only when `GITHUB_REPOS` is empty. |
 | `DD_GITHUB_PRODUCT_TYPE` | string | `GitHub Advanced Security` | no | no | DefectDojo product type for GitHub findings. |
@@ -49,7 +50,7 @@ Read by `ponvara push-issues`. The guide is
 
 | Variable | Type | Default | Required | Secret | Description |
 | --- | --- | --- | --- | --- | --- |
-| `ISSUES_GITHUB_TOKEN` | string | (empty) | **yes**, or `GITHUB_TOKEN` | yes | Token with Issues read and write on every repository it files into. Falls back to `GITHUB_TOKEN`. |
+| `ISSUES_GITHUB_TOKEN` | string | (empty) | **yes**, or `GITHUB_TOKEN`, unless `GITHUB_APP_ID` | yes | Token with Issues read and write on every repository it files into. Falls back to `GITHUB_TOKEN`. Not read when `GITHUB_APP_ID` is set. |
 | `ISSUES_MIN_SEVERITY` | string | `High` | no | no | Lowest severity filed: `Critical`, `High`, `Medium`, `Low` or `Info`, in any case. Any other value stops the run with exit code `1`. |
 | `ISSUES_VERIFIED_ONLY` | boolean | `false` | no | no | File only findings a person verified in DefectDojo. |
 | `ISSUES_ASSIGNEES` | string | (empty) | no | no | Logins to assign each issue to, separated by commas or spaces, for example `my-fixer-login`. A leading `@` is removed. GitHub drops a login it can't assign. |
@@ -59,6 +60,36 @@ Read by `ponvara push-issues`. The guide is
 | `ISSUES_MAX_PER_RUN` | int | `20` | no | no | Most new issues one run files. Below 1 stops the run with exit code `1`. |
 | `ISSUES_MAX_OPEN_PER_REPO` | int | `5` | no | no | Most open Ponvara issues on one repository; new findings wait until one closes. Below 1 stops the run with exit code `1`. |
 | `DD_SITE_URL` | string | `https://defectdojo.magmamoose.com` | no | no | DefectDojo web address for the finding link in each issue (`<DD_SITE_URL>/finding/<id>`). Set it to your own DefectDojo; empty writes the bare finding id. |
+
+## GitHub App
+
+Read by `ponvara sync-github` and `ponvara push-issues`. Set `GITHUB_APP_ID` and both commands
+sign in as a GitHub App instead of with a token, and `GITHUB_TOKEN` and `ISSUES_GITHUB_TOKEN` are
+not read.
+
+| Variable | Type | Default | Required | Secret | Description |
+| --- | --- | --- | --- | --- | --- |
+| `GITHUB_APP_ID` | string | (empty) | no | no | The App's id. Empty means token auth. |
+| `GITHUB_APP_PRIVATE_KEY` | string | (empty) | **yes**, with `GITHUB_APP_ID` | yes | The App's PEM private key. Literal `\n` escapes are turned into line breaks. |
+
+How it works: Ponvara signs a JWT (RS256, valid 9 minutes, issued 60 seconds in the past) with
+the key, finds the App's installation on each repository owner (`GET /orgs/<owner>/installation`,
+then `GET /users/<owner>/installation`), and exchanges it for an installation token
+(`POST /app/installations/<id>/access_tokens`). Tokens are cached per owner and renewed five
+minutes before they expire. So the App must be installed on every owner Ponvara reads from or
+files into, with these permissions:
+
+| Permission | Needed by |
+| --- | --- |
+| Metadata: read | both |
+| Code scanning alerts, Dependabot alerts, Secret scanning alerts: read | `sync-github` |
+| Issues: read and write | `push-issues` |
+
+Before it touches any repository, Ponvara checks that the key can sign a JWT. If not, it logs
+`GITHUB_APP_PRIVATE_KEY cannot sign a JWT; aborting` and exits `1`. An owner without the App
+fails that owner's reads like any other error: the feed or product is logged and skipped. When
+`GITHUB_ORG` itself has no installation, the run stops with
+`failed to resolve the GitHub repo list; aborting`.
 
 ## HTTP
 
@@ -90,9 +121,9 @@ Every value is listed in the [Helm chart reference](deployment.md). The chart do
 ## Secrets handling
 
 In the Helm chart every secret (`DTRACK_API_KEY`, `DEFECTDOJO_TOKEN`, `GITHUB_TOKEN`,
-`ISSUES_GITHUB_TOKEN`) comes from OCI Vault through External Secrets Operator. The DefectDojo
-token **must be provisioned in advance** for a DefectDojo service user: Ponvara does not mint
-tokens.
+`ISSUES_GITHUB_TOKEN`, `GITHUB_APP_PRIVATE_KEY`) comes from OCI Vault through External Secrets
+Operator. The DefectDojo token **must be provisioned in advance** for a DefectDojo service
+user: Ponvara does not mint tokens.
 
 ## Example: Docker
 
@@ -120,4 +151,5 @@ helm install ponvara charts/ponvara \
 
 The chart's ExternalSecret reads `dependency-track-api-key` and `ponvara-dd-token` from OCI Vault,
 plus `ponvara-github-token` when `github.enabled` is true and `ponvara-issues-github-token` when
-`issues.enabled` is true.
+`issues.enabled` is true. With `githubApp.appId` set, it reads
+`ponvara-github-app-private-key` instead of either GitHub token.

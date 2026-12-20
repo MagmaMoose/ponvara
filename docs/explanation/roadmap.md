@@ -28,12 +28,13 @@ default) plus ExternalSecrets.
 - Stateless dedupe through a marker on the issue (open and closed issues count), plus a note on
   the finding
 - Per-repository and per-run caps, a product-to-repository map, the SLA date on the issue
+- GitHub App authentication (`GITHUB_APP_ID`), an installation token per repository owner
 
 **Not built yet:**
 
 - Close an issue when its finding goes inactive before the fix lands; note the fix pull request on
   the finding
-- More than one GitHub host per run, and a GitHub App token instead of a personal token
+- More than one GitHub host per run
 - Phase 3: Long-lived FastAPI + APScheduler service with `/metrics`, `/sync/{source}` endpoints
 - Phase 4: SonarQube connector and generalized source plugin architecture
 
