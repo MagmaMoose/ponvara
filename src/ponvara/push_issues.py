@@ -410,7 +410,7 @@ def run_issue_push(
             # takes nothing.
             current = gh.issue(owner, repo, int(issue["number"]))
             if not _is_open(current):
-                log(f"[{finding.product}] finding {finding.id}: {url} was closed; left for the next run")
+                log(f"[{finding.product}] finding {finding.id}: {url} closed; left for next run")
                 return False
             # shortcut: GitHub caps a body at 65,536 characters; past that the link fails and is
             # retried every run. Move the links to comments if one advisory ever spans that many.
