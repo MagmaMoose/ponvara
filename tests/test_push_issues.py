@@ -2,6 +2,7 @@ from ponvara.push_issues import (
     ISSUE_LABEL,
     filed_keys,
     issue_body,
+    matched_advisory,
     ordered,
     parse_finding,
     product_map,
@@ -36,6 +37,7 @@ class FakeDojo:
         self.products = list(products)
         self.notes = []
         self.verified_only = None
+        self.false_positives = []
 
     def product_names(self):
         return self.products
@@ -47,12 +49,28 @@ class FakeDojo:
     def add_note(self, finding_id, entry):
         self.notes.append((finding_id, entry))
 
+    def mark_false_positive(self, finding_id):
+        self.false_positives.append(finding_id)
+
 
 class FakeIssues:
-    def __init__(self, existing=None):
+    def __init__(self, existing=None, advisories=None):
         self.existing = existing or {}
+        self.advisories = advisories or {}
         self.created = []
+        self.closed = []
+        self.advisory_reads = []
         self.unassignable = set()
+
+    def advisory(self, owner, ghsa_id):
+        self.advisory_reads.append(ghsa_id)
+        found = self.advisories.get(ghsa_id)
+        if isinstance(found, Exception):
+            raise found
+        return found
+
+    def close_issue(self, owner, repo, number, *, comment):
+        self.closed.append((f"{owner}/{repo}", number, comment))
 
     def issues_with_label(self, owner, repo, label):
         assert label == ISSUE_LABEL
@@ -272,3 +290,86 @@ def test_no_allowlist_means_any_repository():
     gh = FakeIssues()
     _push(dd, gh)
     assert sorted(c["repo"] for c in gh.created) == ["a/b", "o/r"]
+
+
+GHSA = "GHSA-fc5q-39xc-vjpf"
+WITHDRAWN = {
+    GHSA: {
+        "ghsa_id": GHSA,
+        "withdrawn_at": "2026-11-18T15:38:56Z",
+        "html_url": f"https://github.com/advisories/{GHSA}",
+    }
+}
+
+
+def _on(i, ghsa=GHSA, **kw):
+    return _raw(
+        i, vulnerability_ids=[{"vulnerability_id": ghsa}, {"vulnerability_id": "CVE-1"}], **kw
+    )
+
+
+def test_only_the_matched_id_names_the_advisory():
+    def ids(*values):
+        return {"vulnerability_ids": [{"vulnerability_id": v} for v in values]}
+
+    assert matched_advisory(ids("GHSA-FC5Q-39xc-vjpf", "CVE-1")) == GHSA
+    assert matched_advisory({"vulnerability_ids": [GHSA]}) == GHSA
+    assert matched_advisory(ids("CVE-2026-1", GHSA)) == ""  # an alias is not the match
+    assert matched_advisory(ids("GHSA-fc5q-39xc-vjpf/../x")) == ""
+    assert matched_advisory({}) == ""
+    assert matched_advisory({"vulnerability_ids": "GHSA-fc5q-39xc-vjpf"}) == ""
+
+
+def test_a_finding_on_a_withdrawn_advisory_is_dismissed_not_filed():
+    dd = FakeDojo({"o/r": [_on(1), _raw(2)]})
+    gh = FakeIssues(advisories=WITHDRAWN)
+    summary = _push(dd, gh)
+    assert (summary.filed, summary.dismissed) == (1, 1)
+    assert [i["title"] for i in gh.created] == ["fix(security): Finding 2"]
+    assert dd.false_positives == [1]
+    (note,) = [n for f, n in dd.notes if f == 1]
+    assert f"GitHub withdrew {GHSA} on 2026-11-18" in note
+    assert f"https://github.com/advisories/{GHSA}" in note
+
+
+def test_an_open_issue_on_a_withdrawn_advisory_is_closed_with_its_finding():
+    existing = {
+        "o/r": [
+            {"number": 586, "state": "open", "body": "<!-- ponvara:finding=hash1 -->"},
+            {"number": 12, "state": "open", "body": "<!-- ponvara:finding=hash2 -->"},
+        ]
+    }
+    dd = FakeDojo({"o/r": [_on(1), _raw(2)]})
+    gh = FakeIssues(existing, advisories=WITHDRAWN)
+    summary = _push(dd, gh)
+    assert summary.dismissed == 1 and summary.filed == 0
+    assert dd.false_positives == [1]
+    ((repo, number, comment),) = gh.closed
+    assert (repo, number) == ("o/r", 586)
+    assert f"GitHub withdrew {GHSA} on 2026-11-18" in comment
+    assert gh.advisory_reads == [GHSA]  # read once, and only for the advisory finding
+
+
+def test_a_standing_or_unreadable_advisory_is_filed_as_before():
+    standing = {GHSA: {"ghsa_id": GHSA, "withdrawn_at": None}}
+    for advisories in (standing, {}, {GHSA: RuntimeError("502")}):
+        dd = FakeDojo({"o/r": [_on(1), _on(2)]})
+        gh = FakeIssues(advisories=advisories)
+        summary = _push(dd, gh)
+        assert (summary.filed, summary.dismissed) == (2, 0)
+        assert dd.false_positives == [] and gh.closed == []
+        assert gh.advisory_reads == [GHSA]
+
+
+def test_a_refused_false_positive_changes_nothing_and_files_nothing():
+    class Refuses(FakeDojo):
+        def mark_false_positive(self, finding_id):
+            raise RuntimeError("403")
+
+    logs = []
+    existing = {"o/r": [{"number": 586, "state": "open", "body": "<!-- ponvara:finding=hash1 -->"}]}
+    gh = FakeIssues(existing, advisories=WITHDRAWN)
+    summary = _push(Refuses({"o/r": [_on(1), _on(2)]}), gh, log=logs.append)
+    assert gh.closed == [] and gh.created == []
+    assert (summary.dismissed, summary.skipped) == (0, 1)
+    assert sum("WARNING" in m and "not marked a false positive" in m for m in logs) == 2

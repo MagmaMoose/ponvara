@@ -27,8 +27,9 @@ Before running Ponvara, provision the required credentials:
   copy its API v2 key; Ponvara does not mint tokens).
 - That user must be allowed to create products and engagements and to import scans. Ponvara calls
   `reimport-scan` with `auto_create_context`.
-- For `ponvara push-issues`, the same user also lists products, reads findings and adds notes to
-  findings.
+- For `ponvara push-issues`, the same user also lists products, reads findings, adds notes to
+  findings and edits them: it marks a finding a false positive when GitHub withdrew the advisory
+  it was matched on.
 
 ### GitHub (optional, only for `ponvara sync-github`)
 

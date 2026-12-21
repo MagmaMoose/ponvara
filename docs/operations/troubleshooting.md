@@ -64,7 +64,9 @@ line.
   newest analysis only, which can be a pull request's.
 - **Issues:** check the summary line. `0 product(s) mapped` means no product resolved to a
   repository; see [File issues for findings](../guides/file-issues-for-findings.md#verify).
-  Findings below `ISSUES_MIN_SEVERITY`, already filed, or past a cap aren't filed.
+  Findings below `ISSUES_MIN_SEVERITY`, already filed, or past a cap aren't filed. Nor is a
+  finding on a GitHub advisory that GitHub withdrew: it's marked a false positive instead and
+  counted as `withdrawn finding(s) dismissed`.
 
 ## Checking DefectDojo is reachable from the cluster
 

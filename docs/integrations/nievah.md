@@ -27,7 +27,9 @@ wrote.
 
 Nothing goes back from Nievah to Ponvara. When Nievah's pull request merges and closes the issue,
 Ponvara counts the closed issue as filed and never files that finding again. Marking the finding
-fixed or false positive happens in DefectDojo.
+fixed or false positive happens in DefectDojo, and Ponvara does that itself for one thing: when
+GitHub withdrew the advisory a finding was matched on, Ponvara marks it a false positive and
+closes its issue as not planned, so Nievah never has to fix a finding that isn't real.
 
 ## How Nievah uses the SLA date
 

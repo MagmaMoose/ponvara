@@ -22,8 +22,8 @@ At the end you'll have a CronJob that runs hourly at `:30`, after the syncs, and
   every owner it files into with Issues read and write (see
   [Sign in as the GitHub App](../reference/deployment.md#sign-in-as-the-github-app)). Issues are
   then opened by the App rather than by a user.
-- The DefectDojo token the chart already uses. It also needs to read products and findings and
-  add notes to findings.
+- The DefectDojo token the chart already uses. It also needs to read products and findings, add
+  notes to findings and edit findings (to mark one a false positive).
 
 ## How it chooses findings
 
@@ -42,6 +42,15 @@ For each DefectDojo product:
    [What counts as already filed](../reference/issue-format.md#what-counts-as-already-filed)).
 5. It files the rest until the repository has `issues.maxOpenPerRepo` open Ponvara issues, or
    the run has filed `issues.maxPerRun`. The rest wait for a later run.
+
+GitHub sometimes withdraws an advisory, for example when it turns out not to be a
+vulnerability, and a scanner can keep reporting it. When the id a finding was matched on (the
+first of its vulnerability ids) is a GitHub advisory, Ponvara reads that advisory before it files
+the finding, and again for a finding whose issue is still open. If GitHub withdrew it, Ponvara
+marks the finding a false positive in DefectDojo with a note that links GitHub's withdrawal, files
+nothing, and closes an open issue for it as not planned with the same reason. A reimport keeps the
+false positive. An advisory GitHub doesn't know, or that can't be read, changes nothing: the
+finding is filed as usual.
 
 ## Steps
 
@@ -77,7 +86,7 @@ The log names each issue it filed and ends with a summary:
 
 ```text
 ponvara: [my-org/my-service] finding 4812 -> https://github.com/my-org/my-service/issues/57
-ponvara: done: 1 issue(s) filed, 0 skipped, 1 product(s) mapped
+ponvara: done: 1 issue(s) filed, 0 withdrawn finding(s) dismissed, 0 skipped, 1 product(s) mapped
 ```
 
 `1 product(s) mapped` counts the products that resolved to an allowed repository. If it's `0`,
@@ -118,6 +127,8 @@ helm upgrade ponvara charts/ponvara --namespace security --reuse-values \
 | `[<product>] read failed; skipping: ...` | DefectDojo or GitHub refused a read, often a token without access to that repository, or `the GitHub App is not installed on <owner>` | give the token or App Issues access there, or leave the repository out |
 | `WARNING <url> filed without assignee(s) <logins>` | GitHub couldn't assign that login | make the login a collaborator on the repository |
 | `WARNING 500+ open findings; only the 500 most severe were read this run` | a product with more than 500 open findings | nothing is lost at the top: the least severe wait |
+| `WARNING finding <id> not marked a false positive (GitHub withdrew <GHSA id> ...): ...` | DefectDojo refused the edit, usually a token without permission to edit findings | give the DefectDojo user edit rights; until then the finding is neither filed nor dismissed, and its open issue stays open |
+| `WARNING <url> not closed: ...` | GitHub refused to close the issue of a dismissed finding | give the token or App Issues write there, then close the issue by hand |
 
 More symptoms are in [Troubleshooting](../operations/troubleshooting.md). Every setting is in
 [Configuration](../reference/configuration.md#issue-push).

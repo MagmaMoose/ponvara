@@ -1,3 +1,5 @@
+import json
+
 import httpx
 import pytest
 
@@ -94,3 +96,20 @@ def test_product_names_and_add_note():
     dd.add_note(7, "filed")
     assert seen["path"] == "/api/v2/findings/7/notes/"
     assert b"filed" in seen["body"]
+
+
+def test_mark_false_positive_patches_the_status():
+    seen = {}
+
+    def handler(request):
+        seen["method"] = request.method
+        seen["path"] = request.url.path
+        seen["json"] = json.loads(request.content)
+        return httpx.Response(200, json={})
+
+    dd = DefectDojoClient(
+        "https://dd", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    dd.mark_false_positive(15127)
+    assert (seen["method"], seen["path"]) == ("PATCH", "/api/v2/findings/15127/")
+    assert seen["json"] == {"active": False, "verified": False, "false_p": True}

@@ -1,4 +1,5 @@
-"""DefectDojo REST client (httpx): reimport scans, and read findings for the issue push.
+"""DefectDojo REST client (httpx): reimport scans, and read and dismiss findings for the
+issue push.
 
 Uses a **provisioned** API token (no Django ORM token-minting), which is what lets
 ponvara run on a slim image decoupled from DefectDojo's version.
@@ -139,6 +140,17 @@ class DefectDojoClient:
             f"{self._base}/api/v2/findings/{int(finding_id)}/notes/",
             headers=self._headers(),
             json={"entry": entry},
+            timeout=self._timeout,
+        )
+        resp.raise_for_status()
+
+    def mark_false_positive(self, finding_id: int) -> None:
+        """Mark a finding a false positive: inactive, and unverified as DefectDojo requires.
+        A reimport keeps that status, because it never takes one from the scanner."""
+        resp = self._client.patch(
+            f"{self._base}/api/v2/findings/{int(finding_id)}/",
+            headers=self._headers(),
+            json={"active": False, "verified": False, "false_p": True},
             timeout=self._timeout,
         )
         resp.raise_for_status()

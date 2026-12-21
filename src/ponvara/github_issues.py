@@ -2,7 +2,8 @@
 
 Kept apart from :mod:`ponvara.github`, which only reads GitHub Advanced Security
 alerts: connectors read, sinks write, and neither imports the other. The token
-needs Issues read and write on every repository the push files into.
+needs Issues read and write on every repository the push files into. It also reads the
+global advisory database, which any token may read.
 """
 
 from __future__ import annotations
@@ -81,3 +82,34 @@ class GitHubIssuesClient:
         )
         resp.raise_for_status()
         return resp.json()
+
+    def advisory(self, owner: str, ghsa_id: str) -> dict | None:
+        """The global advisory ``ghsa_id``, read with ``owner``'s token, or None when GitHub
+        has none by that id."""
+        resp = self._client.get(
+            f"{self._base}/advisories/{ghsa_id}",
+            headers=self._headers(owner),
+            timeout=self._timeout,
+        )
+        if resp.status_code == 404:
+            return None
+        resp.raise_for_status()
+        return resp.json()
+
+    def close_issue(self, owner: str, repo: str, number: int, *, comment: str) -> None:
+        """Say why on the issue, then close it as not planned."""
+        url = f"{self._base}/repos/{owner}/{repo}/issues/{int(number)}"
+        resp = self._client.post(
+            f"{url}/comments",
+            headers=self._headers(owner),
+            json={"body": comment},
+            timeout=self._timeout,
+        )
+        resp.raise_for_status()
+        resp = self._client.patch(
+            url,
+            headers=self._headers(owner),
+            json={"state": "closed", "state_reason": "not_planned"},
+            timeout=self._timeout,
+        )
+        resp.raise_for_status()
