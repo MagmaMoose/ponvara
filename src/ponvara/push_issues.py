@@ -22,7 +22,8 @@ For each DefectDojo product that maps to a GitHub repository:
 
 A finding the scanner matched on a GitHub advisory that GitHub has since withdrawn is not a
 vulnerability: it is marked a false positive in DefectDojo, with GitHub's withdrawal as the
-note, instead of filed, and an open issue already filed for it is closed as not planned.
+note, instead of filed. An open issue tracking it is closed as not planned when nothing else it
+tracks is still active; otherwise it stays open, with one comment naming what still is.
 
 State lives in GitHub (the marker) and DefectDojo (the note), so the run stays stateless.
 Ponvara files and assigns; whoever is assigned does the fix. Per-product and per-finding
@@ -76,6 +77,7 @@ class _Issues(Protocol):
         assignees: list[str],
     ) -> dict: ...
     def advisory(self, owner: str, ghsa_id: str) -> dict | None: ...
+    def add_comment(self, owner: str, repo: str, number: int, *, body: str) -> None: ...
     def close_issue(
         self, owner: str, repo: str, number: int, *, comment: str | None, reason: str = ...
     ) -> None: ...
@@ -275,11 +277,6 @@ def _is_open(issue: Mapping) -> bool:
     return (issue.get("state") or "open") == "open"
 
 
-def open_issues(issues: Iterable[Mapping]) -> dict[str, Mapping]:
-    """The open issues by the finding key they were filed for."""
-    return {key: i for i in issues if _is_open(i) and (key := filed_key(i))}
-
-
 def open_count(issues: Iterable[Mapping], closed: Iterable[object] = ()) -> int:
     gone = set(closed)
     return sum(1 for i in issues if _is_open(i) and i.get("number") not in gone)
@@ -335,9 +332,13 @@ def issue_body(finding: Finding, *, site_url: str) -> str:
     )
 
 
+def finding_url(site_url: str, finding_id: object) -> str:
+    return f"{site_url.rstrip('/')}/finding/{finding_id}" if site_url else f"finding {finding_id}"
+
+
 def link_text(finding: Finding, *, site_url: str, new_ids: Iterable[str]) -> str:
     """What linking ``finding`` appends to an open issue: one line, then its markers."""
-    link = f"{site_url.rstrip('/')}/finding/{finding.id}" if site_url else f"finding {finding.id}"
+    link = finding_url(site_url, finding.id)
     where = ""
     if finding.file_path:
         where = f" in `{_inert(finding.file_path)}`" + (
@@ -401,11 +402,9 @@ def run_issue_push(
             advisories[ghsa] = found if found and found.get("withdrawn_at") else None
         return advisories.get(ghsa) if ghsa else None
 
-    def dismiss(
-        owner: str, repo: str, finding: Finding, advisory: Mapping, issue: Mapping | None
-    ) -> bool:
-        """Mark ``finding`` a false positive and close its open ``issue``, if it has one.
-        False when DefectDojo refused, and then nothing else changes."""
+    def dismiss(finding: Finding, advisory: Mapping) -> bool:
+        """Mark ``finding`` a false positive, with GitHub's withdrawal as the note. False when
+        DefectDojo refused, and then nothing else changes."""
         why = withdrawal_note(finding.advisory, advisory)
         try:
             dd.mark_false_positive(finding.id)
@@ -420,21 +419,81 @@ def run_issue_push(
             dd.add_note(finding.id, f"Ponvara marked this finding a false positive. {why}")
         except Exception as exc:  # the status stands; the note is a convenience
             log(f"[{finding.product}] finding {finding.id}: note not added: {exc}")
-        if issue is not None:
-            url = issue.get("html_url") or f"#{issue.get('number')}"
-            try:
-                gh.close_issue(
-                    owner,
-                    repo,
-                    int(issue["number"]),
-                    comment=f"{why}\n\nPonvara marked the finding a false positive in "
-                    "DefectDojo and closed this issue.",
-                )
-                closed.add(int(issue["number"]))
-                log(f"[{finding.product}] closed {url}")
-            except Exception as exc:
-                log(f"[{finding.product}] WARNING {url} not closed: {exc}")
         return True
+
+    def close_withdrawn(
+        owner: str, repo: str, finding: Finding, advisory: Mapping, issue: Mapping, reason: str
+    ) -> None:
+        """Close ``issue``, which tracks nothing active once ``finding`` was dismissed."""
+        why = withdrawal_note(finding.advisory, advisory)
+        url = issue.get("html_url") or f"#{issue.get('number')}"
+        try:
+            gh.close_issue(
+                owner,
+                repo,
+                int(issue["number"]),
+                comment=f"{why}\n\nPonvara marked the finding a false positive in "
+                "DefectDojo and closed this issue.",
+                reason=reason,
+            )
+            closed.add(int(issue["number"]))
+            log(f"[{finding.product}] closed {url}")
+        except Exception as exc:
+            log(f"[{finding.product}] WARNING {url} not closed: {exc}")
+
+    def still_tracked(
+        product: str, keys: set[str], by_key: Mapping[str, Finding]
+    ) -> tuple[list[str], bool]:
+        """The findings among ``keys`` not known to be inactive, one line each for a comment, and
+        whether any of the rest was mitigated. A key that can't be read counts: missing is not
+        inactive."""
+        out: list[str] = []
+        mitigated = False
+        for key in sorted(keys):
+            if key in by_key:  # read active this run, whatever its severity
+                out.append(finding_url(site_url, by_key[key].id))
+                continue
+            these = tracked(product, key)
+            if these is None:
+                out.append(f"`{key}` (not read)")
+                continue
+            out.extend(
+                finding_url(site_url, f.get("id")) for f in these if f.get("active") is not False
+            )
+            mitigated = mitigated or any(f.get("is_mitigated") for f in these)
+        return out, mitigated
+
+    def note_dropped(
+        owner: str,
+        repo: str,
+        issue: Mapping,
+        finding: Finding,
+        advisory: Mapping,
+        standing: list[str],
+    ) -> None:
+        """Say once on ``issue`` that ``finding`` was dropped, and which findings keep it open."""
+        number = int(issue["number"])
+        url = issue.get("html_url") or f"#{number}"
+        marker = f"<!-- ponvara:dropped={finding.key} -->"
+        try:
+            if any(
+                marker in str(c.get("body") or "") for c in gh.issue_comments(owner, repo, number)
+            ):
+                return
+            gh.add_comment(
+                owner,
+                repo,
+                number,
+                body=f"{withdrawal_note(finding.advisory, advisory)}\n\n"
+                f"Ponvara marked {finding_url(site_url, finding.id)} a false positive in "
+                "DefectDojo and dropped it from this issue. The issue stays open for the "
+                "findings it still tracks:\n\n"
+                + "\n".join(f"- {line}" for line in standing)
+                + f"\n{marker}",
+            )
+            log(f"[{finding.product}] {url} stays open; finding {finding.id} dropped")
+        except Exception as exc:
+            log(f"[{finding.product}] WARNING {url}: dropped finding {finding.id} not noted: {exc}")
 
     def link(owner: str, repo: str, issue: dict, ids: set[str], finding: Finding) -> bool:
         """Append ``finding`` to the open ``issue`` that shares a vulnerability id with it, and
@@ -581,20 +640,33 @@ def run_issue_push(
         room = max(0, max_open_per_repo - open_count(existing, closed))
         day_ago = datetime.now(UTC) - timedelta(hours=24)
         day_room = max(0, max_new_per_repo_per_day - opened_since(existing, day_ago))
-        filed_open = open_issues(existing)
-        linked_open = {key for i in existing if _is_open(i) for key in also_keys(i)}
-        for finding in findings:
-            issue = filed_open.get(finding.key)
-            if issue is None and finding.key not in linked_open:
+        by_key = {f.key: f for f in parsed}
+        # A withdrawn advisory drops its finding from the issue tracking it. The issue closes
+        # only when nothing else it tracks is still active.
+        dropped: set[str] = set()
+        for issue in existing:
+            if not _is_open(issue) or issue.get("number") in closed:
                 continue
-            # A linked finding is dismissed on its own; its issue belongs to another finding.
-            advisory = withdrawn(owner, finding)
-            if advisory is not None and dismiss(owner, repo, finding, advisory, issue):
-                dismissed += 1
+            keys = tracked_keys(issue)
+            hits = [(f, withdrawn(owner, f)) for f in findings if f.key in keys - dropped]
+            gone = [(f, adv) for f, adv in hits if adv is not None and dismiss(f, adv)]
+            if not gone:
+                continue
+            dismissed += len(gone)
+            dropped |= {f.key for f, _ in gone}
+            standing, mitigated = still_tracked(product, keys - dropped, by_key)
+            if not standing:
+                primary = filed_key(issue)
+                f, adv = next(((f, a) for f, a in gone if f.key == primary), gone[0])
+                close_withdrawn(
+                    owner, repo, f, adv, issue, "completed" if mitigated else "not_planned"
+                )
+                continue
+            for f, adv in gone:
+                note_dropped(owner, repo, issue, f, adv, standing)
 
         # The open issues a finding can join, each with the vulnerability ids it covers: its
         # vuln markers, plus the ids of the findings it was filed for or linked to.
-        by_key = {f.key: f for f in parsed}
         joinable: list[tuple[dict, set[str]]] = []
         for issue in existing:
             if not _is_open(issue) or issue.get("number") in closed:
@@ -622,7 +694,7 @@ def run_issue_push(
             seen.add(finding.key)
             advisory = withdrawn(owner, finding)
             if advisory is not None:
-                if dismiss(owner, repo, finding, advisory, None):
+                if dismiss(finding, advisory):
                     dismissed += 1
                 else:
                     skipped += 1  # not filed either; the next run tries again

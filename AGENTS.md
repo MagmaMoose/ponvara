@@ -22,7 +22,7 @@ Two independent sync paths and the issue push, no shared state between them:
 
 - `sync.py`: DependencyTrackClient → FPF export → DefectDojoClient reimport
 - `sync_github.py`: GitHubClient (SARIF, Dependabot, secret-scanning) → transform → DefectDojoClient reimport
-- `push_issues.py`: DefectDojo findings → dedupe by issue markers → link to an open issue sharing a vulnerability id, else GitHubIssuesClient issue (assigned, open and daily caps) → note on the finding; an open issue closes once every finding it tracks reads back inactive; a withdrawn GitHub advisory's finding is marked a false positive instead, its open issue closed
+- `push_issues.py`: DefectDojo findings → dedupe by issue markers → link to an open issue sharing a vulnerability id, else GitHubIssuesClient issue (assigned, open and daily caps) → note on the finding; an open issue closes once every finding it tracks reads back inactive; a withdrawn GitHub advisory's finding is marked a false positive instead, its open issue closed only when nothing else it tracks is active
 - `config.py`: single pydantic-settings Config; all env vars live here
 - `defectdojo.py` / `dependencytrack.py` / `github.py` / `github_issues.py`: thin httpx clients, no business logic
 - `github_app.py`: GitHub App auth, an installation token per repository owner (cached, renewed before expiry); both GitHub clients take it or a fixed token

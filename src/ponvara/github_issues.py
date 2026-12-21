@@ -138,6 +138,16 @@ class GitHubIssuesClient:
         )
         resp.raise_for_status()
 
+    def add_comment(self, owner: str, repo: str, number: int, *, body: str) -> None:
+        """Comment on an issue."""
+        resp = self._client.post(
+            f"{self._base}/repos/{owner}/{repo}/issues/{int(number)}/comments",
+            headers=self._headers(owner),
+            json={"body": body},
+            timeout=self._timeout,
+        )
+        resp.raise_for_status()
+
     def close_issue(
         self,
         owner: str,

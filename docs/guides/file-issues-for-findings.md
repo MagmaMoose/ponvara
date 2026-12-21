@@ -55,8 +55,9 @@ vulnerability, and a scanner can keep reporting it. When the id a finding was ma
 first of its vulnerability ids) is a GitHub advisory, Ponvara reads that advisory before it files
 the finding, and again for a finding whose issue is still open. If GitHub withdrew it, Ponvara
 marks the finding a false positive in DefectDojo with a note that links GitHub's withdrawal, files
-nothing, and closes an open issue for it as not planned with the same reason. A reimport keeps the
-false positive. An advisory GitHub doesn't know, or that can't be read, changes nothing: the
+nothing, and closes an open issue for it with the same reason. An issue that still tracks another
+active finding stays open for it, with one comment that names it. A reimport keeps the false
+positive. An advisory GitHub doesn't know, or that can't be read, changes nothing: the
 finding is filed as usual.
 
 ## Steps
@@ -136,6 +137,7 @@ helm upgrade ponvara charts/ponvara --namespace security --reuse-values \
 | `WARNING 500+ open findings; only the 500 most severe were read this run` | a product with more than 500 open findings | nothing is lost at the top: the least severe wait |
 | `WARNING finding <id> not marked a false positive (GitHub withdrew <GHSA id> ...): ...` | DefectDojo refused the edit, usually a token without permission to edit findings | give the DefectDojo user edit rights; until then the finding is neither filed nor dismissed, and its open issue stays open |
 | `WARNING <url> not closed: ...` | GitHub refused to close the issue of a dismissed finding | give the token or App Issues write there, then close the issue by hand |
+| `WARNING <url>: dropped finding <id> not noted: ...` | GitHub refused the comment on an issue that stays open | give the token or App Issues write there; the finding stays a false positive |
 
 More symptoms are in [Troubleshooting](../operations/troubleshooting.md). Every setting is in
 [Configuration](../reference/configuration.md#issue-push).

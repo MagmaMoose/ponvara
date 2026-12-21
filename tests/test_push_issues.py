@@ -112,6 +112,10 @@ class FakeIssues:
     def issue_comments(self, owner, repo, number):
         return self.comments.get((f"{owner}/{repo}", number), [])
 
+    def add_comment(self, owner, repo, number, *, body):
+        said = self.comments.setdefault((f"{owner}/{repo}", number), [])
+        said.append({"body": body, "created_at": f"2026-12-21T10:00:{len(said):02d}Z"})
+
     def issue_events(self, owner, repo, number):
         return self.events.get((f"{owner}/{repo}", number), [])
 
@@ -612,3 +616,73 @@ def test_a_close_after_a_reopen_says_why_again():
     gh.events[("o/r", 4)] = [{"event": "reopened", "created_at": "2026-12-21T11:00:00Z"}]
     assert _push(dd, gh).closed == 1
     assert len(gh.comments[("o/r", 4)]) == 2 and gh.closed[1][2] is not None
+
+
+OTHER = "GHSA-aaaa-bbbb-cccc"
+G2 = "GHSA-wwww-xxxx-yyyy"
+PAIR = "<!-- ponvara:finding=hash1 -->\n<!-- ponvara:also=hash2 -->"
+
+
+def _pair():
+    return {"number": 10, "state": "open", "html_url": "u/10", "body": PAIR}
+
+
+def test_a_withdrawn_finding_leaves_open_an_issue_still_tracking_an_active_one():
+    a, b = _on(1), _on(2, ghsa=OTHER)  # one CVE, two advisories; only A's was withdrawn
+    standing = {OTHER: {"ghsa_id": OTHER, "withdrawn_at": None}}
+    dd, gh = FakeDojo({"o/r": [a, b]}), FakeIssues({"o/r": [_pair()]}, {**WITHDRAWN, **standing})
+    summary = _push(dd, gh)
+    assert dd.false_positives == [1] and summary.dismissed == 1
+    assert gh.closed == [] and gh.created == []
+    [said] = gh.comments[("o/r", 10)]
+    assert f"GitHub withdrew {GHSA}" in said["body"]
+    assert "Ponvara marked https://dd.example/finding/1 a false positive" in said["body"]
+    assert "- https://dd.example/finding/2" in said["body"]
+    assert said["body"].endswith("<!-- ponvara:dropped=hash1 -->")
+
+    dd.findings = {"o/r": [b]}  # A is a false positive now
+    summary = _push(dd, gh)
+    assert (summary.filed, summary.closed) == (0, 0)
+    assert gh.created == [] and gh.closed == [] and len(gh.comments[("o/r", 10)]) == 1
+
+
+def test_a_withdrawn_linked_finding_keeps_the_issue_of_an_active_primary():
+    dd = FakeDojo({"o/r": [_raw(1), _on(2)]})
+    gh = FakeIssues({"o/r": [_pair()]}, WITHDRAWN)
+    assert _push(dd, gh).dismissed == 1
+    assert dd.false_positives == [2] and gh.closed == []
+    [said] = gh.comments[("o/r", 10)]
+    assert "- https://dd.example/finding/1" in said["body"]
+
+
+def test_an_issue_with_nothing_else_active_closes_as_before():
+    for state, reason in (
+        ({"duplicate": True}, "not_planned"),
+        ({"is_mitigated": True}, "completed"),
+    ):
+        dd = FakeDojo({"o/r": [_on(1)]})
+        dd.by_hash = {"hash2": [_gone(2, **state)]}
+        gh = FakeIssues({"o/r": [_pair()]}, WITHDRAWN)
+        assert _push(dd, gh).dismissed == 1
+        ((repo, number, comment),) = gh.closed
+        assert (repo, number, gh.reasons) == ("o/r", 10, [reason])
+        assert comment.endswith(
+            "Ponvara marked the finding a false positive in DefectDojo and closed this issue."
+        )
+
+    withdrawn_too = {G2: {"ghsa_id": G2, "withdrawn_at": "2026-11-20T00:00:00Z"}}
+    dd = FakeDojo({"o/r": [_on(1), _on(2, ghsa=G2)]})
+    gh = FakeIssues({"o/r": [_pair()]}, {**WITHDRAWN, **withdrawn_too})
+    assert _push(dd, gh).dismissed == 2
+    assert dd.false_positives == [1, 2] and len(gh.closed) == 1
+    assert not any("ponvara:dropped" in c["body"] for c in gh.comments[("o/r", 10)])
+    assert f"GitHub withdrew {GHSA}" in gh.closed[0][2]  # the primary's withdrawal says why
+
+
+def test_a_linked_finding_that_cannot_be_read_keeps_the_issue_open():
+    dd = FakeDojo({"o/r": [_on(1)]})
+    dd.by_hash = {"hash2": RuntimeError("502")}
+    gh = FakeIssues({"o/r": [_pair()]}, WITHDRAWN)
+    assert _push(dd, gh).dismissed == 1 and gh.closed == []
+    [said] = gh.comments[("o/r", 10)]
+    assert "- `hash2` (not read)" in said["body"]

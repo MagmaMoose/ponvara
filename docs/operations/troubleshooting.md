@@ -71,7 +71,8 @@ line.
   counted as `closed with no active finding`; `not read; its issue stays open` means a read
   failed, and the next run tries again. Nor is a
   finding on a GitHub advisory that GitHub withdrew: it's marked a false positive instead and
-  counted as `withdrawn finding(s) dismissed`.
+  counted as `withdrawn finding(s) dismissed`. Its issue closes unless it tracks another active
+  finding; `stays open; finding <id> dropped` names one that does.
 
 ## Checking DefectDojo is reachable from the cluster
 
