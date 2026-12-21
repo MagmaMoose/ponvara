@@ -110,9 +110,37 @@ If the note fails, the issue stays and the run carries on.
 
 ## When Ponvara closes an issue
 
-Only when GitHub withdrew the advisory the finding was matched on. Ponvara then marks the finding
-a false positive in DefectDojo, comments on the issue with GitHub's withdrawal date and link, and
-closes it as not planned. The finding gets a note with the same reason:
+In two cases.
+
+**Every finding it tracks is inactive.** An open issue tracks the finding it was filed for and
+every finding linked to it later (its `ponvara:finding` and `ponvara:also` markers). On each
+run Ponvara reads each of them back from DefectDojo, by hash within the product (or by id for an
+`id-<n>` key), whatever its state. When every one was found and none is active (mitigated, a
+false positive, a duplicate, out of scope or risk accepted), Ponvara reads the issue again,
+comments once and closes it:
+
+```text
+DefectDojo no longer lists this issue's findings as active:
+
+- https://defectdojo.example.com/finding/4812: mitigated
+- https://defectdojo.example.com/finding/4813: a duplicate
+
+Ponvara closed this issue.
+<!-- ponvara:closing=inactive -->
+```
+
+The comment's hidden marker means a close that failed after the comment is retried on the next run
+without a second comment, while an issue a person reopened gets a new one when Ponvara closes it
+again. The issue closes as completed when any of its findings is mitigated, and as not planned
+otherwise. Each finding gets the note `Ponvara closed <issue url>: <state>.` A finding DefectDojo
+can't find, or a read that fails, keeps the issue open: missing isn't inactive. So does any active
+finding, whatever its severity, and an issue whose markers changed since the run listed it waits for
+the next run. A closed issue frees its open slot in the same run.
+
+**GitHub withdrew the advisory.** When GitHub withdrew the advisory the finding was matched on,
+Ponvara marks the finding a false positive in DefectDojo, comments on the issue with GitHub's
+withdrawal date and link, and closes it as not planned. The finding gets a note with the same
+reason:
 
 ```text
 Ponvara marked this finding a false positive. GitHub withdrew <GHSA id> on <YYYY-MM-DD>, so it is not a vulnerability: <advisory url>

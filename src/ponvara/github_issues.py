@@ -106,6 +106,28 @@ class GitHubIssuesClient:
         resp.raise_for_status()
         return resp.json()
 
+    def issue_comments(self, owner: str, repo: str, number: int) -> list[dict]:
+        """An issue's comments, oldest first."""
+        return self._list(owner, f"/repos/{owner}/{repo}/issues/{int(number)}/comments")
+
+    def issue_events(self, owner: str, repo: str, number: int) -> list[dict]:
+        """An issue's events (closed, reopened, labeled ...), oldest first."""
+        return self._list(owner, f"/repos/{owner}/{repo}/issues/{int(number)}/events")
+
+    def _list(self, owner: str, path: str, *, limit: int = 500) -> list[dict]:
+        out: list[dict] = []
+        url: str | None = f"{self._base}{path}"
+        params: dict[str, int] | None = {"per_page": 100}
+        while url and len(out) < limit:
+            resp = self._client.get(
+                url, headers=self._headers(owner), params=params, timeout=self._timeout
+            )
+            resp.raise_for_status()
+            out.extend(c for c in resp.json() if isinstance(c, dict))
+            url = resp.links.get("next", {}).get("url")
+            params = None
+        return out[:limit]
+
     def update_issue_body(self, owner: str, repo: str, number: int, *, body: str) -> None:
         """Replace an issue's body."""
         resp = self._client.patch(
@@ -116,20 +138,30 @@ class GitHubIssuesClient:
         )
         resp.raise_for_status()
 
-    def close_issue(self, owner: str, repo: str, number: int, *, comment: str) -> None:
-        """Say why on the issue, then close it as not planned."""
+    def close_issue(
+        self,
+        owner: str,
+        repo: str,
+        number: int,
+        *,
+        comment: str | None,
+        reason: str = "not_planned",
+    ) -> None:
+        """Say why on the issue (unless ``comment`` is None), then close it with ``reason``
+        (``completed`` or ``not_planned``)."""
         url = f"{self._base}/repos/{owner}/{repo}/issues/{int(number)}"
-        resp = self._client.post(
-            f"{url}/comments",
-            headers=self._headers(owner),
-            json={"body": comment},
-            timeout=self._timeout,
-        )
-        resp.raise_for_status()
+        if comment is not None:
+            resp = self._client.post(
+                f"{url}/comments",
+                headers=self._headers(owner),
+                json={"body": comment},
+                timeout=self._timeout,
+            )
+            resp.raise_for_status()
         resp = self._client.patch(
             url,
             headers=self._headers(owner),
-            json={"state": "closed", "state_reason": "not_planned"},
+            json={"state": "closed", "state_reason": reason},
             timeout=self._timeout,
         )
         resp.raise_for_status()

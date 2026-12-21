@@ -40,6 +40,20 @@ class FakeDojo:
         self.notes = []
         self.verified_only = None
         self.false_positives = []
+        self.by_hash = {}  # hash -> findings as DefectDojo returns them, or an exception
+        self.by_id = {}
+
+    def finding(self, finding_id):
+        found = self.by_id.get(finding_id)
+        if isinstance(found, Exception):
+            raise found
+        return found
+
+    def findings_by_hash(self, product_name, hash_code):
+        found = self.by_hash.get(hash_code, [])
+        if isinstance(found, Exception):
+            raise found
+        return found
 
     def product_names(self):
         return self.products
@@ -64,6 +78,10 @@ class FakeIssues:
         self.advisory_reads = []
         self.unassignable = set()
         self.updated = []
+        self.reasons = []
+        self.comments = {}
+        self.events = {}
+        self.close_fails = False
 
     def issue(self, owner, repo, number):
         stored = [*self.existing.get(f"{owner}/{repo}", []), *self.created]
@@ -82,8 +100,20 @@ class FakeIssues:
             raise found
         return found
 
-    def close_issue(self, owner, repo, number, *, comment):
+    def close_issue(self, owner, repo, number, *, comment, reason="not_planned"):
+        if comment is not None:
+            said = self.comments.setdefault((f"{owner}/{repo}", number), [])
+            said.append({"body": comment, "created_at": f"2026-12-21T10:00:{len(said):02d}Z"})
+        if self.close_fails:
+            raise RuntimeError("403")
         self.closed.append((f"{owner}/{repo}", number, comment))
+        self.reasons.append(reason)
+
+    def issue_comments(self, owner, repo, number):
+        return self.comments.get((f"{owner}/{repo}", number), [])
+
+    def issue_events(self, owner, repo, number):
+        return self.events.get((f"{owner}/{repo}", number), [])
 
     def issues_with_label(self, owner, repo, label):
         assert label == ISSUE_LABEL
@@ -487,3 +517,98 @@ def test_a_link_keeps_edits_made_since_the_read_and_skips_a_closed_issue():
     gh.state = "closed"
     summary = _push(FakeDojo({"o/r": [_raw(2, **_ids("CVE-1"))]}), gh)
     assert (summary.linked, summary.filed, gh.updated) == (0, 0, [])
+
+
+TRACKING = "<!-- ponvara:finding=hash1 -->\n<!-- ponvara:also=hash2 -->"
+
+
+def _tracking(number=4):
+    return {"number": number, "state": "open", "html_url": f"u/{number}", "body": TRACKING}
+
+
+def _gone(i, **state):
+    return {"id": i, "hash_code": f"hash{i}", "active": False, **state}
+
+
+def test_an_issue_closes_once_every_finding_it_tracks_is_inactive():
+    dd, gh = FakeDojo({"o/r": []}), FakeIssues({"o/r": [_tracking()]})
+    dd.by_hash = {"hash1": [_gone(1, is_mitigated=True)], "hash2": [_gone(2, duplicate=True)]}
+    summary = _push(dd, gh)
+    assert summary.closed == 1 and gh.reasons == ["completed"]
+    repo, number, comment = gh.closed[0]
+    assert (repo, number) == ("o/r", 4)
+    assert "DefectDojo no longer lists this issue's findings as active" in comment
+    assert "https://dd.example/finding/1: mitigated" in comment
+    assert "https://dd.example/finding/2: a duplicate" in comment
+    assert dd.notes == [
+        (1, "Ponvara closed u/4: mitigated."),
+        (2, "Ponvara closed u/4: a duplicate."),
+    ]
+
+    dd, gh = FakeDojo({"o/r": []}), FakeIssues({"o/r": [_tracking()]})
+    dd.by_hash = {"hash1": [_gone(1, false_p=True)], "hash2": [_gone(2, out_of_scope=True)]}
+    assert _push(dd, gh).closed == 1 and gh.reasons == ["not_planned"]
+
+
+def test_one_active_finding_keeps_the_issue_open():
+    dd, gh = FakeDojo({"o/r": []}), FakeIssues({"o/r": [_tracking()]})
+    dd.by_hash = {"hash1": [_gone(1)], "hash2": [_gone(2), {**_gone(2), "id": 9, "active": True}]}
+    assert _push(dd, gh).closed == 0 and gh.closed == []
+    # An active finding below the severity floor is still active: no read, no close.
+    dd = FakeDojo({"o/r": [_raw(2, "Low")]})
+    dd.by_hash = {"hash1": [_gone(1)]}
+    gh = FakeIssues({"o/r": [_tracking()]})
+    assert _push(dd, gh, min_severity="High").closed == 0 and gh.closed == []
+
+
+def test_a_missing_finding_keeps_the_issue_open():
+    dd, gh = FakeDojo({"o/r": []}), FakeIssues({"o/r": [_tracking()]})
+    # A substring hit on another hash is not the finding.
+    dd.by_hash = {"hash1": [_gone(1)], "hash2": [{**_gone(20), "hash_code": "hash20"}]}
+    assert _push(dd, gh).closed == 0 and gh.closed == []
+    issue = {"number": 5, "state": "open", "body": "<!-- ponvara:finding=id-77 -->"}
+    gh = FakeIssues({"o/r": [issue]})
+    assert _push(FakeDojo({"o/r": []}), gh).closed == 0 and gh.closed == []
+
+
+def test_a_defectdojo_error_keeps_the_issue_open():
+    dd, gh = FakeDojo({"o/r": []}), FakeIssues({"o/r": [_tracking()]})
+    dd.by_hash = {"hash1": [_gone(1)], "hash2": RuntimeError("502")}
+    lines = []
+    assert _push(dd, gh, log=lines.append).closed == 0 and gh.closed == []
+    assert any("its issue stays open" in line for line in lines)
+
+
+def test_a_close_frees_its_slot_and_a_changed_issue_waits():
+    full = [{"state": "open", "body": f"<!-- ponvara:finding=old{i} -->"} for i in range(4)]
+    dd, gh = FakeDojo({"o/r": [_raw(9)]}), FakeIssues({"o/r": [_tracking(), *full]})
+    dd.by_hash = {"hash1": [_gone(1)], "hash2": [_gone(2)]}
+    summary = _push(dd, gh)
+    assert (summary.closed, summary.filed) == (1, 1)
+
+    class Changed(FakeIssues):
+        def issue(self, owner, repo, number):
+            return {**_tracking(), "body": TRACKING + "\n<!-- ponvara:also=hash3 -->"}
+
+    dd, gh = FakeDojo({"o/r": []}), Changed({"o/r": [_tracking()]})
+    dd.by_hash = {"hash1": [_gone(1)], "hash2": [_gone(2)]}
+    assert _push(dd, gh).closed == 0 and gh.closed == []
+
+
+def test_a_failed_close_is_retried_without_a_second_comment():
+    dd, gh = FakeDojo({"o/r": []}), FakeIssues({"o/r": [_tracking()]})
+    dd.by_hash = {"hash1": [_gone(1)], "hash2": [_gone(2)]}
+    gh.close_fails = True
+    assert _push(dd, gh).closed == 0
+    gh.close_fails = False
+    assert _push(dd, gh).closed == 1
+    assert len(gh.comments[("o/r", 4)]) == 1 and gh.closed[0][2] is None
+
+
+def test_a_close_after_a_reopen_says_why_again():
+    dd, gh = FakeDojo({"o/r": []}), FakeIssues({"o/r": [_tracking()]})
+    dd.by_hash = {"hash1": [_gone(1)], "hash2": [_gone(2)]}
+    assert _push(dd, gh).closed == 1
+    gh.events[("o/r", 4)] = [{"event": "reopened", "created_at": "2026-12-21T11:00:00Z"}]
+    assert _push(dd, gh).closed == 1
+    assert len(gh.comments[("o/r", 4)]) == 2 and gh.closed[1][2] is not None
