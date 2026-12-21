@@ -22,7 +22,7 @@ Two independent sync paths and the issue push, no shared state between them:
 
 - `sync.py`: `DependencyTrackClient.list_projects` → `export_findings` (FPF) → `DefectDojoClient.reimport_scan`
 - `sync_github.py`: `GitHubClient` (SARIF, Dependabot alerts, secret-scanning alerts) → transform to Generic Findings Import JSON → `DefectDojoClient.reimport_scan`
-- `push_issues.py`: `DefectDojoClient.open_findings` → dedupe by the issue's `ponvara:finding`/`ponvara:also` markers → link a finding that shares a vulnerability id with an open issue (`ponvara:vuln`), else `GitHubIssuesClient.create_issue` (assigned, per-repo open and daily caps) → note on the finding; an open issue closes once every finding it tracks reads back inactive; a finding matched on a GitHub advisory GitHub withdrew is marked a false positive instead, and its open issue closed
+- `push_issues.py`: `DefectDojoClient.open_findings` → dedupe by the issue's `ponvara:finding`/`ponvara:also` markers → link a finding that shares a vulnerability id with an open issue (`ponvara:vuln`), else `GitHubIssuesClient.create_issue` (assigned, per-repo open and daily caps) → note on the finding; an open issue closes once every finding it tracks reads back inactive; a finding matched on a GitHub advisory GitHub withdrew is marked a false positive instead, and its open issue closed only when nothing else it tracks is active (else one `ponvara:dropped` comment)
 - `config.py`: single pydantic-settings `Config`; all env vars live here
 - `defectdojo.py` / `dependencytrack.py` / `github.py` / `github_issues.py`: thin httpx clients, no business logic
 - `github_app.py`: GitHub App auth, an installation token per repository owner (cached, renewed before expiry); both GitHub clients take it or a fixed token

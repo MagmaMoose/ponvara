@@ -137,13 +137,29 @@ can't find, or a read that fails, keeps the issue open: missing isn't inactive. 
 finding, whatever its severity, and an issue whose markers changed since the run listed it waits for
 the next run. A closed issue frees its open slot in the same run.
 
-**GitHub withdrew the advisory.** When GitHub withdrew the advisory the finding was matched on,
-Ponvara marks the finding a false positive in DefectDojo, comments on the issue with GitHub's
-withdrawal date and link, and closes it as not planned. The finding gets a note with the same
-reason:
+**GitHub withdrew the advisory.** When GitHub withdrew the advisory a finding was matched on,
+Ponvara marks the finding a false positive in DefectDojo, with a note that gives the reason:
 
 ```text
 Ponvara marked this finding a false positive. GitHub withdrew <GHSA id> on <YYYY-MM-DD>, so it is not a vulnerability: <advisory url>
 ```
+
+Then it reads back the other findings the issue tracks, as above. When none is active, Ponvara
+comments on the issue with GitHub's withdrawal date and link and closes it: as completed when one
+of them is mitigated, as not planned otherwise. When one is still active, for example the same CVE
+matched on an advisory GitHub didn't withdraw, the issue stays open for it, and Ponvara comments
+once:
+
+```text
+GitHub withdrew <GHSA id> on <YYYY-MM-DD>, so it is not a vulnerability: <advisory url>
+
+Ponvara marked https://defectdojo.example.com/finding/4812 a false positive in DefectDojo and dropped it from this issue. The issue stays open for the findings it still tracks:
+
+- https://defectdojo.example.com/finding/4813
+<!-- ponvara:dropped=<key> -->
+```
+
+A finding that can't be read is listed by its key and keeps the issue open too. The dropped
+finding's marker stays in the issue body, so it is never filed again.
 
 A finding whose advisory was withdrawn before it was filed gets that note and no issue.

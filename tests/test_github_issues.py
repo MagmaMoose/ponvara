@@ -154,3 +154,17 @@ def test_issue_comments_pages():
         "https://api.test", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
     )
     assert [c["body"] for c in gh.issue_comments("o", "r", 4)] == ["a", "b"]
+
+
+def test_add_comment_posts_it():
+    seen = {}
+
+    def handler(request):
+        seen["call"] = (request.method, request.url.path, json.loads(request.content))
+        return httpx.Response(201, json={})
+
+    gh = GitHubIssuesClient(
+        "https://api.test", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    gh.add_comment("o", "r", 10, body="hi")
+    assert seen["call"] == ("POST", "/repos/o/r/issues/10/comments", {"body": "hi"})
