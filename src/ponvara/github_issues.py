@@ -96,6 +96,16 @@ class GitHubIssuesClient:
         resp.raise_for_status()
         return resp.json()
 
+    def issue(self, owner: str, repo: str, number: int) -> dict:
+        """One issue as it is now."""
+        resp = self._client.get(
+            f"{self._base}/repos/{owner}/{repo}/issues/{int(number)}",
+            headers=self._headers(owner),
+            timeout=self._timeout,
+        )
+        resp.raise_for_status()
+        return resp.json()
+
     def update_issue_body(self, owner: str, repo: str, number: int, *, body: str) -> None:
         """Replace an issue's body."""
         resp = self._client.patch(

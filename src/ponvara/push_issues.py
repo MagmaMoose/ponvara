@@ -70,6 +70,7 @@ class _Issues(Protocol):
     ) -> dict: ...
     def advisory(self, owner: str, ghsa_id: str) -> dict | None: ...
     def close_issue(self, owner: str, repo: str, number: int, *, comment: str) -> None: ...
+    def issue(self, owner: str, repo: str, number: int) -> dict: ...
     def update_issue_body(self, owner: str, repo: str, number: int, *, body: str) -> None: ...
 
 
@@ -404,12 +405,18 @@ def run_issue_push(
         """Append ``finding`` to the open ``issue`` that shares a vulnerability id with it, and
         say so on the finding. False when GitHub refused, and then nothing changed."""
         url = issue.get("html_url") or f"#{issue.get('number')}"
-        # shortcut: GitHub caps a body at 65,536 characters; past that the link fails and is
-        # retried every run. Move the links to comments if one advisory ever spans that many.
-        body = str(issue.get("body") or "") + link_text(
-            finding, site_url=site_url, new_ids=finding.ids - marked_ids(issue)
-        )
         try:
+            # Read it again, so an edit made since this pass began is kept, and a closed issue
+            # takes nothing.
+            current = gh.issue(owner, repo, int(issue["number"]))
+            if not _is_open(current):
+                log(f"[{finding.product}] finding {finding.id}: {url} was closed; left for the next run")
+                return False
+            # shortcut: GitHub caps a body at 65,536 characters; past that the link fails and is
+            # retried every run. Move the links to comments if one advisory ever spans that many.
+            body = str(current.get("body") or "") + link_text(
+                finding, site_url=site_url, new_ids=finding.ids - marked_ids(current)
+            )
             gh.update_issue_body(owner, repo, int(issue["number"]), body=body)
         except Exception as exc:
             log(f"[{finding.product}] finding {finding.id}: not linked to {url}: {exc}")

@@ -99,3 +99,14 @@ def test_update_issue_body_patches_the_body():
     )
     gh.update_issue_body("o", "r", 7, body="new")
     assert seen == {"method": "PATCH", "path": "/repos/o/r/issues/7", "json": {"body": "new"}}
+
+
+def test_issue_reads_one():
+    def handler(request):
+        assert (request.method, request.url.path) == ("GET", "/repos/o/r/issues/7")
+        return httpx.Response(200, json={"number": 7, "body": "b"})
+
+    gh = GitHubIssuesClient(
+        "https://api.test", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    assert gh.issue("o", "r", 7)["body"] == "b"

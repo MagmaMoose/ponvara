@@ -65,8 +65,15 @@ class FakeIssues:
         self.unassignable = set()
         self.updated = []
 
+    def issue(self, owner, repo, number):
+        stored = [*self.existing.get(f"{owner}/{repo}", []), *self.created]
+        return dict(next(i for i in stored if i.get("number") == number))
+
     def update_issue_body(self, owner, repo, number, *, body):
         self.updated.append((f"{owner}/{repo}", number, body))
+        for i in [*self.existing.get(f"{owner}/{repo}", []), *self.created]:
+            if i.get("number") == number:
+                i["body"] = body
 
     def advisory(self, owner, ghsa_id):
         self.advisory_reads.append(ghsa_id)
@@ -86,6 +93,7 @@ class FakeIssues:
         n = len(self.created) + 1
         self.created.append(
             {
+                "number": n,
                 "repo": f"{owner}/{repo}",
                 "title": title,
                 "body": body,
@@ -462,3 +470,20 @@ def test_a_closed_issue_never_takes_a_new_finding_and_a_linked_one_is_never_file
 def test_a_finding_without_ids_keeps_one_issue_per_hash():
     dd, gh = FakeDojo({"o/r": [_raw(1), _raw(2)]}), FakeIssues()
     assert _push(dd, gh).filed == 2 and not gh.updated
+
+
+def test_a_link_keeps_edits_made_since_the_read_and_skips_a_closed_issue():
+    issue = {"number": 7, "state": "open", "body": "<!-- ponvara:vuln=cve-1 -->"}
+
+    class Edited(FakeIssues):
+        def issue(self, owner, repo, number):
+            return {"number": 7, "state": self.state, "body": "ticked\n<!-- ponvara:vuln=cve-1 -->"}
+
+    gh = Edited({"o/r": [issue]})
+    gh.state = "open"
+    assert _push(FakeDojo({"o/r": [_raw(2, **_ids("CVE-1"))]}), gh).linked == 1
+    assert gh.updated[0][2].startswith("ticked\n")
+    gh = Edited({"o/r": [issue]})
+    gh.state = "closed"
+    summary = _push(FakeDojo({"o/r": [_raw(2, **_ids("CVE-1"))]}), gh)
+    assert (summary.linked, summary.filed, gh.updated) == (0, 0, [])
