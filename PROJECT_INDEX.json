@@ -18,12 +18,12 @@
     "src/ponvara/__init__.py": "Package init; exposes __version__.",
     "src/ponvara/__main__.py": "CLI (argparse): 'sync', 'sync-github' and 'push-issues' commands.",
     "src/ponvara/config.py": "pydantic-settings Config class; reads env vars / .env.",
-    "src/ponvara/defectdojo.py": "DefectDojoClient over httpx; reimport-scan, product names, open findings, finding notes.",
+    "src/ponvara/defectdojo.py": "DefectDojoClient over httpx; reimport-scan, product names, open findings, finding notes, marking a finding a false positive.",
     "src/ponvara/dependencytrack.py": "DependencyTrackClient over httpx; lists projects and exports FPF findings.",
     "src/ponvara/github.py": "GitHubClient over httpx; GHAS code-scanning SARIF, Dependabot alerts, secret-scanning alerts.",
     "src/ponvara/github_app.py": "AppTokens: GitHub App JWT -> installation token per repository owner (org then user lookup), cached and renewed before expiry; TokenSource is a fixed token or AppTokens.",
-    "src/ponvara/github_issues.py": "GitHubIssuesClient over httpx (sink); lists issues by label, creates assigned issues.",
-    "src/ponvara/push_issues.py": "run_issue_push(): DefectDojo findings → GitHub issues; severity floor, product→repo map, marker dedupe, caps, issue body.",
+    "src/ponvara/github_issues.py": "GitHubIssuesClient over httpx (sink); lists issues by label, creates assigned issues, closes one as not planned, reads a global advisory.",
+    "src/ponvara/push_issues.py": "run_issue_push(): DefectDojo findings → GitHub issues; severity floor, product→repo map, marker dedupe, caps, issue body; a finding on a withdrawn GitHub advisory is marked a false positive and its issue closed.",
     "src/ponvara/sync.py": "run_sync(): orchestrates Dependency-Track → DefectDojo sync.",
     "src/ponvara/sync_github.py": "run_github_sync(): orchestrates GHAS → DefectDojo sync; transforms Dependabot/secret-scanning alerts to Generic Findings Import JSON."
   },
@@ -94,7 +94,7 @@
     "Long-lived FastAPI service + APScheduler + Prometheus",
     "SonarQube connector"
   ],
-  "generated": "2026-12-20",
+  "generated": "2026-12-21",
   "callgraph_highlights": [
     {
       "caller": "src/ponvara/__main__.py:main",

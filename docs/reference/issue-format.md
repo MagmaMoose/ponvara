@@ -83,3 +83,15 @@ Ponvara filed https://github.com/<owner>/<repo>/issues/<n> for this finding.
 ```
 
 If the note fails, the issue stays and the run carries on.
+
+## When Ponvara closes an issue
+
+Only when GitHub withdrew the advisory the finding was matched on. Ponvara then marks the finding
+a false positive in DefectDojo, comments on the issue with GitHub's withdrawal date and link, and
+closes it as not planned. The finding gets a note with the same reason:
+
+```text
+Ponvara marked this finding a false positive. GitHub withdrew <GHSA id> on <YYYY-MM-DD>, so it is not a vulnerability: <advisory url>
+```
+
+A finding whose advisory was withdrawn before it was filed gets that note and no issue.

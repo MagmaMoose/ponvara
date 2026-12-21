@@ -54,3 +54,33 @@ def test_create_issue_raises_on_error():
     )
     with pytest.raises(httpx.HTTPStatusError):
         gh.create_issue("o", "r", title="t", body="b", labels=[], assignees=[])
+
+
+def test_advisory_reads_one_and_404_is_none():
+    def handler(request):
+        if request.url.path == "/advisories/GHSA-aaaa-bbbb-cccc":
+            return httpx.Response(200, json={"withdrawn_at": "2026-11-18T15:38:56Z"})
+        return httpx.Response(404, json={"message": "Not Found"})
+
+    gh = GitHubIssuesClient(
+        "https://api.test", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    assert gh.advisory("o", "GHSA-aaaa-bbbb-cccc") == {"withdrawn_at": "2026-11-18T15:38:56Z"}
+    assert gh.advisory("o", "GHSA-zzzz-zzzz-zzzz") is None
+
+
+def test_close_issue_says_why_then_closes_as_not_planned():
+    calls = []
+
+    def handler(request):
+        calls.append((request.method, request.url.path, json.loads(request.content)))
+        return httpx.Response(200, json={})
+
+    gh = GitHubIssuesClient(
+        "https://api.test", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    gh.close_issue("o", "r", 586, comment="withdrawn")
+    assert calls == [
+        ("POST", "/repos/o/r/issues/586/comments", {"body": "withdrawn"}),
+        ("PATCH", "/repos/o/r/issues/586", {"state": "closed", "state_reason": "not_planned"}),
+    ]
