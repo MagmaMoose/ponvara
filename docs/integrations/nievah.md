@@ -75,4 +75,5 @@ Nievah's side.
   its usual review timing.
 - **Caps:** Ponvara's caps (`issues.maxPerRun`, `issues.maxOpenPerRepo`,
   `issues.maxNewPerRepoPerDay`) bound how much work reaches Nievah. An issue Nievah closes frees
-  an open slot at once; the daily cap still spreads a large backlog over days. Ponvara's issues don't go through Nievah's own security queue or its daily cap.
+  an open slot at once; the daily cap still spreads a large backlog over days. Ponvara's issues
+  don't go through Nievah's own security queue or its daily cap.
