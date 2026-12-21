@@ -126,12 +126,14 @@ DefectDojo no longer lists this issue's findings as active:
 - https://defectdojo.example.com/finding/4813: a duplicate
 
 Ponvara closed this issue.
+<!-- ponvara:closing=inactive -->
 ```
 
-The issue closes as completed when any of its findings is mitigated, and as not planned
-otherwise. Each finding gets the note `Ponvara closed <issue url>: <state>.` A finding
-DefectDojo can't find, or a read that fails, keeps the issue open: missing isn't inactive. So
-does any active finding, whatever its severity, and an issue whose markers changed since the run
+The comment's hidden marker means a close that failed after the comment is retried on the next run
+without a second comment. The issue closes as completed when any of its findings is mitigated, and
+as not planned otherwise. Each finding gets the note `Ponvara closed <issue url>: <state>.` A
+finding DefectDojo can't find, or a read that fails, keeps the issue open: missing isn't inactive.
+So does any active finding, whatever its severity, and an issue whose markers changed since the run
 listed it waits for the next run. A closed issue frees its open slot in the same run.
 
 **GitHub withdrew the advisory.** When GitHub withdrew the advisory the finding was matched on,

@@ -47,6 +47,8 @@ SEVERITIES = ("critical", "high", "medium", "low", "info")
 _SAFE_KEY = re.compile(r"[^A-Za-z0-9._:-]")
 _FINDING_MARKER = re.compile(r"<!--\s*ponvara:finding=([A-Za-z0-9._:-]{1,160})\s*-->")
 _ALSO_MARKER = re.compile(r"<!--\s*ponvara:also=([A-Za-z0-9._:-]{1,160})\s*-->")
+#: On the comment that says why an issue is being closed, so a retry never says it twice.
+_CLOSING = "<!-- ponvara:closing=inactive -->"
 _VULN_MARKER = re.compile(r"<!--\s*ponvara:vuln=([A-Za-z0-9._:-]{1,160})\s*-->")
 _GHSA = re.compile(r"GHSA(?:-[0-9a-z]{4}){3}", re.IGNORECASE)
 _REPO = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
@@ -75,8 +77,9 @@ class _Issues(Protocol):
     ) -> dict: ...
     def advisory(self, owner: str, ghsa_id: str) -> dict | None: ...
     def close_issue(
-        self, owner: str, repo: str, number: int, *, comment: str, reason: str = ...
+        self, owner: str, repo: str, number: int, *, comment: str | None, reason: str = ...
     ) -> None: ...
+    def issue_comments(self, owner: str, repo: str, number: int) -> list[dict]: ...
     def issue(self, owner: str, repo: str, number: int) -> dict: ...
     def update_issue_body(self, owner: str, repo: str, number: int, *, body: str) -> None: ...
 
@@ -502,13 +505,20 @@ def run_issue_push(
             current = gh.issue(owner, repo, int(issue["number"]))
             if not _is_open(current) or tracked_keys(current) != keys:
                 return False  # changed since this pass began; the next run decides
+            # A close that failed after its comment is retried without saying it again.
+            said = any(
+                _CLOSING in str(c.get("body") or "")
+                for c in gh.issue_comments(owner, repo, int(issue["number"]))
+            )
             gh.close_issue(
                 owner,
                 repo,
                 int(issue["number"]),
-                comment="DefectDojo no longer lists this issue's findings as active:\n\n"
+                comment=None
+                if said
+                else "DefectDojo no longer lists this issue's findings as active:\n\n"
                 + "\n".join(lines)
-                + "\n\nPonvara closed this issue.",
+                + f"\n\nPonvara closed this issue.\n{_CLOSING}",
                 reason="completed" if mitigated else "not_planned",
             )
         except Exception as exc:

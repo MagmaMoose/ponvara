@@ -79,6 +79,8 @@ class FakeIssues:
         self.unassignable = set()
         self.updated = []
         self.reasons = []
+        self.comments = {}
+        self.close_fails = False
 
     def issue(self, owner, repo, number):
         stored = [*self.existing.get(f"{owner}/{repo}", []), *self.created]
@@ -98,8 +100,15 @@ class FakeIssues:
         return found
 
     def close_issue(self, owner, repo, number, *, comment, reason="not_planned"):
+        if comment is not None:
+            self.comments.setdefault((f"{owner}/{repo}", number), []).append({"body": comment})
+        if self.close_fails:
+            raise RuntimeError("403")
         self.closed.append((f"{owner}/{repo}", number, comment))
         self.reasons.append(reason)
+
+    def issue_comments(self, owner, repo, number):
+        return self.comments.get((f"{owner}/{repo}", number), [])
 
     def issues_with_label(self, owner, repo, label):
         assert label == ISSUE_LABEL
@@ -579,3 +588,13 @@ def test_a_close_frees_its_slot_and_a_changed_issue_waits():
     dd, gh = FakeDojo({"o/r": []}), Changed({"o/r": [_tracking()]})
     dd.by_hash = {"hash1": [_gone(1)], "hash2": [_gone(2)]}
     assert _push(dd, gh).closed == 0 and gh.closed == []
+
+
+def test_a_failed_close_is_retried_without_a_second_comment():
+    dd, gh = FakeDojo({"o/r": []}), FakeIssues({"o/r": [_tracking()]})
+    dd.by_hash = {"hash1": [_gone(1)], "hash2": [_gone(2)]}
+    gh.close_fails = True
+    assert _push(dd, gh).closed == 0
+    gh.close_fails = False
+    assert _push(dd, gh).closed == 1
+    assert len(gh.comments[("o/r", 4)]) == 1 and gh.closed[0][2] is None
