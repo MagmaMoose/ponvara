@@ -5,12 +5,16 @@ For each DefectDojo product that maps to a GitHub repository:
 1. Read the findings that are active, not a false positive, not risk accepted and not a
    duplicate (verified too, when ``verified_only``), at ``min_severity`` or worse.
 2. Order them critical first, then oldest, then lowest id.
-3. Skip one already filed. Every issue carries ``<!-- ponvara:finding=<key> -->`` and the
-   ``ponvara`` label, and open and closed issues both count, so a finding that was fixed or
-   dismissed is never filed again, and two findings sharing a hash are one issue.
-4. Never past ``max_open_per_repo`` open Ponvara issues on a repository, nor
-   ``max_per_run`` new issues in one run.
-5. File the issue, assigned to ``assignees`` (the agent that fixes it, or a person), and
+3. Skip one already filed or linked. Every issue carries ``<!-- ponvara:finding=<key> -->``
+   and the ``ponvara`` label, and open and closed issues both count, so a finding that was
+   fixed or dismissed is never filed again, and two findings sharing a hash are one issue.
+4. One issue per security issue: a finding that shares a vulnerability id (CVE, GHSA or another
+   alias) with an OPEN Ponvara issue on the repository is linked to it, with an
+   ``<!-- ponvara:also=<key> -->`` line appended to the issue, instead of filed again.
+5. Never past ``max_open_per_repo`` open Ponvara issues on a repository, nor
+   ``max_new_per_repo_per_day`` issues opened there in the last 24 hours, nor ``max_per_run``
+   new issues in one run. Linking is not capped.
+6. File the issue, assigned to ``assignees`` (the agent that fixes it, or a person), and
    note its link on the finding in DefectDojo.
 
 A finding the scanner matched on a GitHub advisory that GitHub has since withdrawn is not a
@@ -27,6 +31,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 from ponvara.defectdojo import FINDINGS_LIMIT
@@ -38,6 +43,8 @@ SEVERITIES = ("critical", "high", "medium", "low", "info")
 
 _SAFE_KEY = re.compile(r"[^A-Za-z0-9._:-]")
 _FINDING_MARKER = re.compile(r"<!--\s*ponvara:finding=([A-Za-z0-9._:-]{1,160})\s*-->")
+_ALSO_MARKER = re.compile(r"<!--\s*ponvara:also=([A-Za-z0-9._:-]{1,160})\s*-->")
+_VULN_MARKER = re.compile(r"<!--\s*ponvara:vuln=([A-Za-z0-9._:-]{1,160})\s*-->")
 _GHSA = re.compile(r"GHSA(?:-[0-9a-z]{4}){3}", re.IGNORECASE)
 _REPO = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
 
@@ -63,6 +70,7 @@ class _Issues(Protocol):
     ) -> dict: ...
     def advisory(self, owner: str, ghsa_id: str) -> dict | None: ...
     def close_issue(self, owner: str, repo: str, number: int, *, comment: str) -> None: ...
+    def update_issue_body(self, owner: str, repo: str, number: int, *, body: str) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -80,6 +88,7 @@ class Finding:
     cwe: int | None
     product: str
     advisory: str = ""  # the GitHub advisory the scanner matched, when it matched one
+    ids: frozenset[str] = frozenset()  # every vulnerability id DefectDojo lists, lowercased
 
     @property
     def key(self) -> str:
@@ -94,6 +103,7 @@ class PushSummary:
     filed: int
     skipped: int  # products or findings that errored
     dismissed: int = 0  # findings on a withdrawn advisory, marked a false positive
+    linked: int = 0  # findings added to an open issue for the same vulnerability
 
 
 def severity_rank(severity: str) -> int:
@@ -108,6 +118,20 @@ def matched_advisory(raw: Mapping) -> str:
     first = ids[0] if isinstance(ids, list) and ids else None
     value = str((first.get("vulnerability_id") if isinstance(first, Mapping) else first) or "")
     return f"GHSA{value.strip()[4:].lower()}" if _GHSA.fullmatch(value.strip()) else ""
+
+
+def vulnerability_ids(raw: Mapping) -> frozenset[str]:
+    """Every vulnerability id DefectDojo lists on a finding (the matched one and its aliases),
+    lowercased and cut to the characters a marker can carry."""
+    ids = raw.get("vulnerability_ids")
+    if not isinstance(ids, list):
+        return frozenset()
+    found = set()
+    for item in ids:
+        value = item.get("vulnerability_id") if isinstance(item, Mapping) else item
+        if norm := _SAFE_KEY.sub("", str(value or "")).lower()[:160]:
+            found.add(norm)
+    return frozenset(found)
 
 
 def parse_finding(raw: Mapping, product: str, *, verified_only: bool) -> Finding | None:
@@ -137,6 +161,7 @@ def parse_finding(raw: Mapping, product: str, *, verified_only: bool) -> Finding
         cwe=cwe if isinstance(cwe, int) and cwe > 0 else None,
         product=product,
         advisory=matched_advisory(raw),
+        ids=vulnerability_ids(raw),
     )
 
 
@@ -179,9 +204,37 @@ def filed_key(issue: Mapping) -> str | None:
     return found[-1].lower() if found else None
 
 
+def also_keys(issue: Mapping) -> set[str]:
+    """The keys of the findings linked to an issue after it was filed."""
+    return {key.lower() for key in _ALSO_MARKER.findall(str(issue.get("body") or ""))}
+
+
+def marked_ids(issue: Mapping) -> set[str]:
+    """The vulnerability ids an issue's markers name."""
+    return {vid.lower() for vid in _VULN_MARKER.findall(str(issue.get("body") or ""))}
+
+
 def filed_keys(issues: Iterable[Mapping]) -> set[str]:
-    """The finding keys already filed, open and closed."""
-    return {key for issue in issues if (key := filed_key(issue))}
+    """The finding keys already filed or linked, open and closed."""
+    keys: set[str] = set()
+    for issue in issues:
+        keys |= also_keys(issue)
+        if key := filed_key(issue):
+            keys.add(key)
+    return keys
+
+
+def opened_since(issues: Iterable[Mapping], since: datetime) -> int:
+    """How many issues were opened at or after ``since``. An unreadable date counts as older."""
+    count = 0
+    for issue in issues:
+        try:
+            created = datetime.fromisoformat(str(issue.get("created_at") or ""))
+        except ValueError:
+            continue
+        if created.tzinfo is not None and created >= since:
+            count += 1
+    return count
 
 
 def _is_open(issue: Mapping) -> bool:
@@ -234,6 +287,7 @@ def issue_body(finding: Finding, *, site_url: str) -> str:
     ]
     if finding.sla:
         markers.append(f"<!-- ponvara:sla={finding.sla} -->")
+    markers.extend(f"<!-- ponvara:vuln={vid} -->" for vid in sorted(finding.ids))
     return (
         "DefectDojo reports this security finding in this repository.\n\n"
         + "\n".join(facts)
@@ -244,6 +298,19 @@ def issue_body(finding: Finding, *, site_url: str) -> str:
         "Fix the cause, with a test that shows it is fixed. If the finding is not real, say why "
         "on this issue so it can be marked a false positive in DefectDojo.\n\n" + "\n".join(markers)
     )
+
+
+def link_text(finding: Finding, *, site_url: str, new_ids: Iterable[str]) -> str:
+    """What linking ``finding`` appends to an open issue: one line, then its markers."""
+    link = f"{site_url.rstrip('/')}/finding/{finding.id}" if site_url else f"finding {finding.id}"
+    where = ""
+    if finding.file_path:
+        where = f" in `{_inert(finding.file_path)}`" + (
+            f" line {finding.line}" if finding.line else ""
+        )
+    markers = [f"<!-- ponvara:also={finding.key} -->"]
+    markers.extend(f"<!-- ponvara:vuln={vid} -->" for vid in sorted(new_ids))
+    return f"\n\nAlso found{where}: {link}\n" + "\n".join(markers)
 
 
 def _split(full_name: str) -> tuple[str, str]:
@@ -267,6 +334,7 @@ def run_issue_push(
     max_per_run: int,
     max_open_per_repo: int,
     site_url: str,
+    max_new_per_repo_per_day: int = 5,
     only_repos: Iterable[str] = (),
     log: Callable[[str], None] = print,
 ) -> PushSummary:
@@ -280,8 +348,9 @@ def run_issue_push(
     products = dd.product_names()  # a failure here is fatal — let it raise
     all_labels = [ISSUE_LABEL, *(lbl for lbl in labels if lbl and lbl != ISSUE_LABEL)]
     allowed = {r.lower() for r in only_repos}
-    filed = skipped = considered = dismissed = 0
+    filed = skipped = considered = dismissed = linked = 0
     advisories: dict[str, Mapping | None] = {}
+    closed: set[int] = set()  # issues this run closed, so nothing is linked to them
 
     def withdrawn(owner: str, finding: Finding) -> Mapping | None:
         """GitHub's advisory when it withdrew the one ``finding`` matched, else None. A failed
@@ -325,9 +394,33 @@ def run_issue_push(
                     comment=f"{why}\n\nPonvara marked the finding a false positive in "
                     "DefectDojo and closed this issue.",
                 )
+                closed.add(int(issue["number"]))
                 log(f"[{finding.product}] closed {url}")
             except Exception as exc:
                 log(f"[{finding.product}] WARNING {url} not closed: {exc}")
+        return True
+
+    def link(owner: str, repo: str, issue: dict, ids: set[str], finding: Finding) -> bool:
+        """Append ``finding`` to the open ``issue`` that shares a vulnerability id with it, and
+        say so on the finding. False when GitHub refused, and then nothing changed."""
+        url = issue.get("html_url") or f"#{issue.get('number')}"
+        # shortcut: GitHub caps a body at 65,536 characters; past that the link fails and is
+        # retried every run. Move the links to comments if one advisory ever spans that many.
+        body = str(issue.get("body") or "") + link_text(
+            finding, site_url=site_url, new_ids=finding.ids - marked_ids(issue)
+        )
+        try:
+            gh.update_issue_body(owner, repo, int(issue["number"]), body=body)
+        except Exception as exc:
+            log(f"[{finding.product}] finding {finding.id}: not linked to {url}: {exc}")
+            return False
+        issue["body"] = body
+        ids |= finding.ids
+        log(f"[{finding.product}] finding {finding.id} linked to {url}")
+        try:
+            dd.add_note(finding.id, f"Ponvara linked {url} to this finding.")
+        except Exception as exc:  # the link stands; the note is a convenience
+            log(f"[{finding.product}] finding {finding.id}: note not added: {exc}")
         return True
 
     for product in products:
@@ -346,10 +439,10 @@ def run_issue_push(
                     f"[{product}] WARNING {FINDINGS_LIMIT}+ open findings; only the "
                     f"{FINDINGS_LIMIT} most severe were read this run"
                 )
-            findings = ordered(
-                (f for r in raw if (f := parse_finding(r, product, verified_only=verified_only))),
-                min_severity=min_severity,
-            )
+            parsed = [
+                f for r in raw if (f := parse_finding(r, product, verified_only=verified_only))
+            ]
+            findings = ordered(parsed, min_severity=min_severity)
             if not findings:
                 continue
             existing = gh.issues_with_label(owner, repo, ISSUE_LABEL)
@@ -359,18 +452,45 @@ def run_issue_push(
             continue
 
         room = max(0, max_open_per_repo - open_count(existing))
+        day_ago = datetime.now(UTC) - timedelta(hours=24)
+        day_room = max(0, max_new_per_repo_per_day - opened_since(existing, day_ago))
         filed_open = open_issues(existing)
+        linked_open = {key for i in existing if _is_open(i) for key in also_keys(i)}
         for finding in findings:
             issue = filed_open.get(finding.key)
-            advisory = withdrawn(owner, finding) if issue is not None else None
+            if issue is None and finding.key not in linked_open:
+                continue
+            # A linked finding is dismissed on its own; its issue belongs to another finding.
+            advisory = withdrawn(owner, finding)
             if advisory is not None and dismiss(owner, repo, finding, advisory, issue):
                 dismissed += 1
 
+        # The open issues a finding can join, each with the vulnerability ids it covers: its
+        # vuln markers, plus the ids of the findings it was filed for or linked to.
+        by_key = {f.key: f for f in parsed}
+        joinable: list[tuple[dict, set[str]]] = []
+        for issue in existing:
+            if not _is_open(issue) or issue.get("number") in closed:
+                continue
+            ids = marked_ids(issue)
+            for key in also_keys(issue) | {filed_key(issue) or ""}:
+                if (known := by_key.get(key)) is not None:
+                    ids |= known.ids
+            joinable.append((issue, ids))
+
         seen = filed_keys(existing)
+        held = False
         for finding in findings:
-            if room <= 0 or filed >= max_per_run:
-                break
             if finding.key in seen:
+                continue
+            target = next((j for j in joinable if j[1] & finding.ids), None)
+            if target is None and (room <= 0 or day_room <= 0 or filed >= max_per_run):
+                if day_room <= 0 < room and filed < max_per_run and not held:
+                    log(
+                        f"[{product}] daily cap of {max_new_per_repo_per_day} new issue(s) "
+                        "reached; the rest wait"
+                    )
+                    held = True
                 continue
             seen.add(finding.key)
             advisory = withdrawn(owner, finding)
@@ -380,12 +500,19 @@ def run_issue_push(
                 else:
                     skipped += 1  # not filed either; the next run tries again
                 continue
+            if target is not None:
+                if link(owner, repo, target[0], target[1], finding):
+                    linked += 1
+                else:
+                    skipped += 1
+                continue
+            body = issue_body(finding, site_url=site_url)
             try:
                 issue = gh.create_issue(
                     owner,
                     repo,
                     title=issue_title(finding),
-                    body=issue_body(finding, site_url=site_url),
+                    body=body,
                     labels=all_labels,
                     assignees=assignees,
                 )
@@ -395,6 +522,9 @@ def run_issue_push(
                 continue
             filed += 1
             room -= 1
+            day_room -= 1
+            issue.setdefault("body", body)
+            joinable.append((issue, set(finding.ids)))
             url = issue.get("html_url") or ""
             log(f"[{product}] finding {finding.id} -> {url}")
             got = {str(a.get("login", "")).lower() for a in issue.get("assignees") or ()}
@@ -409,7 +539,10 @@ def run_issue_push(
                 log(f"[{product}] finding {finding.id}: note not added: {exc}")
 
     log(
-        f"done: {filed} issue(s) filed, {dismissed} withdrawn finding(s) dismissed, "
-        f"{skipped} skipped, {considered} product(s) mapped"
+        f"done: {filed} issue(s) filed, {linked} finding(s) linked to an open issue, "
+        f"{dismissed} withdrawn finding(s) dismissed, {skipped} skipped, "
+        f"{considered} product(s) mapped"
     )
-    return PushSummary(products=considered, filed=filed, skipped=skipped, dismissed=dismissed)
+    return PushSummary(
+        products=considered, filed=filed, skipped=skipped, dismissed=dismissed, linked=linked
+    )

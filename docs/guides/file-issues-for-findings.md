@@ -8,7 +8,8 @@ in the right repository, assigned to whoever fixes it. That can be a person or a
 [Nievah](../integrations/nievah.md). It's off by default.
 
 At the end you'll have a CronJob that runs hourly at `:30`, after the syncs, and files at most
-20 issues a run and at most 5 open Ponvara issues per repository.
+20 issues a run, at most 5 open Ponvara issues per repository and at most 5 new issues per
+repository a day.
 
 ## Before you start
 
@@ -40,8 +41,12 @@ For each DefectDojo product:
    (`date`), then lowest id.
 4. It skips any finding that already has an issue, open or closed (see
    [What counts as already filed](../reference/issue-format.md#what-counts-as-already-filed)).
-5. It files the rest until the repository has `issues.maxOpenPerRepo` open Ponvara issues, or
-   the run has filed `issues.maxPerRun`. The rest wait for a later run.
+5. It links a finding that shares a vulnerability id with an open Ponvara issue to that issue
+   instead of filing it (see
+   [One issue per security issue](../reference/issue-format.md#one-issue-per-security-issue)).
+6. It files the rest until the repository has `issues.maxOpenPerRepo` open Ponvara issues or
+   `issues.maxNewPerRepoPerDay` issues opened in the last 24 hours, or the run has filed
+   `issues.maxPerRun`. The rest wait for a later run.
 
 GitHub sometimes withdraws an advisory, for example when it turns out not to be a
 vulnerability, and a scanner can keep reporting it. When the id a finding was matched on (the
@@ -86,7 +91,7 @@ The log names each issue it filed and ends with a summary:
 
 ```text
 ponvara: [my-org/my-service] finding 4812 -> https://github.com/my-org/my-service/issues/57
-ponvara: done: 1 issue(s) filed, 0 withdrawn finding(s) dismissed, 0 skipped, 1 product(s) mapped
+ponvara: done: 1 issue(s) filed, 0 finding(s) linked to an open issue, 0 withdrawn finding(s) dismissed, 0 skipped, 1 product(s) mapped
 ```
 
 `1 product(s) mapped` counts the products that resolved to an allowed repository. If it's `0`,
@@ -123,7 +128,7 @@ helm upgrade ponvara charts/ponvara --namespace security --reuse-values \
 | `ISSUES_GITHUB_TOKEN (or GITHUB_TOKEN, or GITHUB_APP_ID) is empty; aborting` | no token reached the pod | provision the OCI Vault key and check `kubectl get externalsecret -n security` |
 | `GITHUB_APP_ID is set but GITHUB_APP_PRIVATE_KEY is empty; aborting` | the App's key didn't reach the pod | provision `ponvara-github-app-private-key` |
 | `ISSUES_MIN_SEVERITY '<value>' is not one of critical, high, medium, low, info; aborting` | a typo in `issues.minSeverity` | use one of the listed values (any case) |
-| `ISSUES_MAX_PER_RUN and ISSUES_MAX_OPEN_PER_REPO must be at least 1` | a cap set to `0` | set it to 1 or more, or turn the push off |
+| `ISSUES_MAX_PER_RUN, ISSUES_MAX_OPEN_PER_REPO and ISSUES_MAX_NEW_PER_REPO_PER_DAY must be at least 1` | a cap set to `0` | set it to 1 or more, or turn the push off |
 | `[<product>] read failed; skipping: ...` | DefectDojo or GitHub refused a read, often a token without access to that repository, or `the GitHub App is not installed on <owner>` | give the token or App Issues access there, or leave the repository out |
 | `WARNING <url> filed without assignee(s) <logins>` | GitHub couldn't assign that login | make the login a collaborator on the repository |
 | `WARNING 500+ open findings; only the 500 most severe were read this run` | a product with more than 500 open findings | nothing is lost at the top: the least severe wait |

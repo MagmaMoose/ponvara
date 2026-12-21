@@ -73,5 +73,6 @@ Nievah's side.
   sees it. Make the login a collaborator, then assign the issue by hand.
 - **The finding has no SLA date:** Ponvara writes no `ponvara:sla` marker and Nievah applies only
   its usual review timing.
-- **Caps:** Ponvara's caps (`issues.maxPerRun`, `issues.maxOpenPerRepo`) bound how much work
-  reaches Nievah. Ponvara's issues don't go through Nievah's own security queue or its daily cap.
+- **Caps:** Ponvara's caps (`issues.maxPerRun`, `issues.maxOpenPerRepo`,
+  `issues.maxNewPerRepoPerDay`) bound how much work reaches Nievah. An issue Nievah closes frees
+  an open slot at once; the daily cap still spreads a large backlog over days. Ponvara's issues don't go through Nievah's own security queue or its daily cap.

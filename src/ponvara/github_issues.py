@@ -96,6 +96,16 @@ class GitHubIssuesClient:
         resp.raise_for_status()
         return resp.json()
 
+    def update_issue_body(self, owner: str, repo: str, number: int, *, body: str) -> None:
+        """Replace an issue's body."""
+        resp = self._client.patch(
+            f"{self._base}/repos/{owner}/{repo}/issues/{int(number)}",
+            headers=self._headers(owner),
+            json={"body": body},
+            timeout=self._timeout,
+        )
+        resp.raise_for_status()
+
     def close_issue(self, owner: str, repo: str, number: int, *, comment: str) -> None:
         """Say why on the issue, then close it as not planned."""
         url = f"{self._base}/repos/{owner}/{repo}/issues/{int(number)}"

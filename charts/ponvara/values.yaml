@@ -71,6 +71,7 @@ issues:
   repos: "" # "owner/repo,owner/repo2": file only there (a staged rollout); empty = any
   maxPerRun: 20
   maxOpenPerRepo: 5
+  maxNewPerRepoPerDay: 5 # issues opened per repository in a rolling 24 hours
   siteUrl: https://defectdojo.magmamoose.com # links in the issue body
 
 # ESO → OCI Vault. Reuse the existing DT key; Phase 1 adds ONE new key: a

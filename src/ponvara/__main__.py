@@ -158,8 +158,18 @@ def _run_issue_push(config: Config) -> int:
             ", ".join(SEVERITIES),
         )
         return 1
-    if config.issues_max_per_run < 1 or config.issues_max_open_per_repo < 1:
-        log.error("ISSUES_MAX_PER_RUN and ISSUES_MAX_OPEN_PER_REPO must be at least 1")
+    if (
+        min(
+            config.issues_max_per_run,
+            config.issues_max_open_per_repo,
+            config.issues_max_new_per_repo_per_day,
+        )
+        < 1
+    ):
+        log.error(
+            "ISSUES_MAX_PER_RUN, ISSUES_MAX_OPEN_PER_REPO and ISSUES_MAX_NEW_PER_REPO_PER_DAY "
+            "must be at least 1"
+        )
         return 1
 
     with httpx.Client(verify=config.verify_ssl) as client:
@@ -189,6 +199,7 @@ def _run_issue_push(config: Config) -> int:
                 mapped=product_map(config.issues_product_map),
                 max_per_run=config.issues_max_per_run,
                 max_open_per_repo=config.issues_max_open_per_repo,
+                max_new_per_repo_per_day=config.issues_max_new_per_repo_per_day,
                 only_repos=config.issues_repo_list(),
                 site_url=config.dd_site_url,
                 log=log.info,

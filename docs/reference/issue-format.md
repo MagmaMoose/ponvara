@@ -59,20 +59,44 @@ The last lines of the body are HTML comments, invisible on GitHub:
 | `<!-- ponvara:finding=<key> -->` | the dedupe key, below | Ponvara, on every run |
 | `<!-- ponvara:dojo-finding=<id> -->` | the DefectDojo finding id | nothing in Ponvara today; a link for people and tools |
 | `<!-- ponvara:sla=YYYY-MM-DD -->` | the finding's SLA date; left out when the finding has none | [Nievah](../integrations/nievah.md), for review escalation |
+| `<!-- ponvara:vuln=<id> -->` | one per vulnerability id of the finding (CVE, GHSA, other aliases), lowercased | Ponvara, to link later findings of the same security issue |
+| `<!-- ponvara:also=<key> -->` | the dedupe key of a finding linked to the issue later | Ponvara, on every run |
 
 The dedupe key is DefectDojo's `hash_code` with every character outside `A-Z a-z 0-9 . _ : -`
 removed, cut to 120 characters and lowercased. A finding with no usable hash gets
 `id-<finding id>`. Two findings that share a hash are one issue.
 
 When reading markers back, Ponvara takes the last `ponvara:finding` marker in a body, so a
-marker that reached the body some other way can't replace the real one.
+marker that reached the body some other way can't replace the real one. It reads every
+`ponvara:also` and `ponvara:vuln` marker. Scanner text can't carry a marker: Ponvara defuses
+`<!--` in everything it quotes.
+
+## One issue per security issue
+
+One vulnerability often shows up as several findings: the same advisory in two lockfiles, or
+reported by two scanners. Before filing a finding, Ponvara looks for an open Ponvara issue on the
+repository that shares one of its vulnerability ids. An issue's ids are its `ponvara:vuln`
+markers plus the ids of the findings it was filed for or linked to, so issues filed before the
+markers existed take part too. When one matches, Ponvara appends a line to that issue's body
+instead of filing a new one:
+
+```text
+Also found in `web/package-lock.json`: https://defectdojo.example.com/finding/4813
+<!-- ponvara:also=<key> -->
+<!-- ponvara:vuln=<id> -->
+```
+
+and notes `Ponvara linked https://github.com/<owner>/<repo>/issues/<n> to this finding.` on the
+finding. Linking uses none of the caps. Only open issues take new findings: a finding whose
+security issue only has a closed issue gets a new issue, within the caps. A finding with no
+vulnerability id, such as most code scanning findings, is one issue per hash as before.
 
 ## What counts as already filed
 
 Before filing in a repository, Ponvara lists every issue there with the `ponvara` label, open
 and closed (pull requests left out, up to 1,000 issues, newest first). A finding whose key is on
-any of them is skipped. So a finding whose issue was closed, fixed or dismissed, is never filed
-again while DefectDojo keeps the same hash.
+any of them, as the filed finding or a linked one, is skipped. So a finding whose issue was
+closed, fixed or dismissed, is never filed again while DefectDojo keeps the same hash.
 
 ## The note on the finding
 

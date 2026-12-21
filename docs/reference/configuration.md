@@ -59,6 +59,7 @@ Read by `ponvara push-issues`. The guide is
 | `ISSUES_REPOS` | string | (empty) | no | no | Allowlist of `owner/repo`, comma or space separated, case ignored. When set, `push-issues` files only in these repositories. Empty means any. |
 | `ISSUES_MAX_PER_RUN` | int | `20` | no | no | Most new issues one run files. Below 1 stops the run with exit code `1`. |
 | `ISSUES_MAX_OPEN_PER_REPO` | int | `5` | no | no | Most open Ponvara issues on one repository; new findings wait until one closes. Below 1 stops the run with exit code `1`. |
+| `ISSUES_MAX_NEW_PER_REPO_PER_DAY` | int | `5` | no | no | Most issues Ponvara opens on one repository in a rolling 24 hours, counted from the issues' creation times, so a large backlog is spread over days even when issues close quickly. Below 1 stops the run with exit code `1`. |
 | `DD_SITE_URL` | string | `https://defectdojo.magmamoose.com` | no | no | DefectDojo web address for the finding link in each issue (`<DD_SITE_URL>/finding/<id>`). Set it to your own DefectDojo; empty writes the bare finding id. |
 
 ## GitHub App
