@@ -80,6 +80,7 @@ class _Issues(Protocol):
         self, owner: str, repo: str, number: int, *, comment: str | None, reason: str = ...
     ) -> None: ...
     def issue_comments(self, owner: str, repo: str, number: int) -> list[dict]: ...
+    def issue_events(self, owner: str, repo: str, number: int) -> list[dict]: ...
     def issue(self, owner: str, repo: str, number: int) -> dict: ...
     def update_issue_body(self, owner: str, repo: str, number: int, *, body: str) -> None: ...
 
@@ -505,10 +506,20 @@ def run_issue_push(
             current = gh.issue(owner, repo, int(issue["number"]))
             if not _is_open(current) or tracked_keys(current) != keys:
                 return False  # changed since this pass began; the next run decides
-            # A close that failed after its comment is retried without saying it again.
+            # A close that failed after its comment is retried without saying it again; after
+            # a reopen it is said again. GitHub's ISO-8601 UTC times compare as strings.
+            number = int(issue["number"])
+            reopened = max(
+                (
+                    str(e.get("created_at") or "")
+                    for e in gh.issue_events(owner, repo, number)
+                    if e.get("event") == "reopened"
+                ),
+                default="",
+            )
             said = any(
-                _CLOSING in str(c.get("body") or "")
-                for c in gh.issue_comments(owner, repo, int(issue["number"]))
+                _CLOSING in str(c.get("body") or "") and str(c.get("created_at") or "") > reopened
+                for c in gh.issue_comments(owner, repo, number)
             )
             gh.close_issue(
                 owner,

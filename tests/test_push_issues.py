@@ -80,6 +80,7 @@ class FakeIssues:
         self.updated = []
         self.reasons = []
         self.comments = {}
+        self.events = {}
         self.close_fails = False
 
     def issue(self, owner, repo, number):
@@ -101,7 +102,8 @@ class FakeIssues:
 
     def close_issue(self, owner, repo, number, *, comment, reason="not_planned"):
         if comment is not None:
-            self.comments.setdefault((f"{owner}/{repo}", number), []).append({"body": comment})
+            said = self.comments.setdefault((f"{owner}/{repo}", number), [])
+            said.append({"body": comment, "created_at": f"2026-12-21T10:00:{len(said):02d}Z"})
         if self.close_fails:
             raise RuntimeError("403")
         self.closed.append((f"{owner}/{repo}", number, comment))
@@ -109,6 +111,9 @@ class FakeIssues:
 
     def issue_comments(self, owner, repo, number):
         return self.comments.get((f"{owner}/{repo}", number), [])
+
+    def issue_events(self, owner, repo, number):
+        return self.events.get((f"{owner}/{repo}", number), [])
 
     def issues_with_label(self, owner, repo, label):
         assert label == ISSUE_LABEL
@@ -598,3 +603,12 @@ def test_a_failed_close_is_retried_without_a_second_comment():
     gh.close_fails = False
     assert _push(dd, gh).closed == 1
     assert len(gh.comments[("o/r", 4)]) == 1 and gh.closed[0][2] is None
+
+
+def test_a_close_after_a_reopen_says_why_again():
+    dd, gh = FakeDojo({"o/r": []}), FakeIssues({"o/r": [_tracking()]})
+    dd.by_hash = {"hash1": [_gone(1)], "hash2": [_gone(2)]}
+    assert _push(dd, gh).closed == 1
+    gh.events[("o/r", 4)] = [{"event": "reopened", "created_at": "2026-12-21T11:00:00Z"}]
+    assert _push(dd, gh).closed == 1
+    assert len(gh.comments[("o/r", 4)]) == 2 and gh.closed[1][2] is not None

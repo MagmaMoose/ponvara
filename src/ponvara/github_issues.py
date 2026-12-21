@@ -106,10 +106,17 @@ class GitHubIssuesClient:
         resp.raise_for_status()
         return resp.json()
 
-    def issue_comments(self, owner: str, repo: str, number: int, *, limit: int = 500) -> list[dict]:
+    def issue_comments(self, owner: str, repo: str, number: int) -> list[dict]:
         """An issue's comments, oldest first."""
+        return self._list(owner, f"/repos/{owner}/{repo}/issues/{int(number)}/comments")
+
+    def issue_events(self, owner: str, repo: str, number: int) -> list[dict]:
+        """An issue's events (closed, reopened, labeled ...), oldest first."""
+        return self._list(owner, f"/repos/{owner}/{repo}/issues/{int(number)}/events")
+
+    def _list(self, owner: str, path: str, *, limit: int = 500) -> list[dict]:
         out: list[dict] = []
-        url: str | None = f"{self._base}/repos/{owner}/{repo}/issues/{int(number)}/comments"
+        url: str | None = f"{self._base}{path}"
         params: dict[str, int] | None = {"per_page": 100}
         while url and len(out) < limit:
             resp = self._client.get(

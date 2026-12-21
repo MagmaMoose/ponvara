@@ -130,11 +130,12 @@ Ponvara closed this issue.
 ```
 
 The comment's hidden marker means a close that failed after the comment is retried on the next run
-without a second comment. The issue closes as completed when any of its findings is mitigated, and
-as not planned otherwise. Each finding gets the note `Ponvara closed <issue url>: <state>.` A
-finding DefectDojo can't find, or a read that fails, keeps the issue open: missing isn't inactive.
-So does any active finding, whatever its severity, and an issue whose markers changed since the run
-listed it waits for the next run. A closed issue frees its open slot in the same run.
+without a second comment, while an issue a person reopened gets a new one when Ponvara closes it
+again. The issue closes as completed when any of its findings is mitigated, and as not planned
+otherwise. Each finding gets the note `Ponvara closed <issue url>: <state>.` A finding DefectDojo
+can't find, or a read that fails, keeps the issue open: missing isn't inactive. So does any active
+finding, whatever its severity, and an issue whose markers changed since the run listed it waits for
+the next run. A closed issue frees its open slot in the same run.
 
 **GitHub withdrew the advisory.** When GitHub withdrew the advisory the finding was matched on,
 Ponvara marks the finding a false positive in DefectDojo, comments on the issue with GitHub's
