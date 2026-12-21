@@ -84,3 +84,29 @@ def test_close_issue_says_why_then_closes_as_not_planned():
         ("POST", "/repos/o/r/issues/586/comments", {"body": "withdrawn"}),
         ("PATCH", "/repos/o/r/issues/586", {"state": "closed", "state_reason": "not_planned"}),
     ]
+
+
+def test_update_issue_body_patches_the_body():
+    seen = {}
+
+    def handler(request):
+        seen["method"], seen["path"] = request.method, request.url.path
+        seen["json"] = json.loads(request.content)
+        return httpx.Response(200, json={})
+
+    gh = GitHubIssuesClient(
+        "https://api.test", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    gh.update_issue_body("o", "r", 7, body="new")
+    assert seen == {"method": "PATCH", "path": "/repos/o/r/issues/7", "json": {"body": "new"}}
+
+
+def test_issue_reads_one():
+    def handler(request):
+        assert (request.method, request.url.path) == ("GET", "/repos/o/r/issues/7")
+        return httpx.Response(200, json={"number": 7, "body": "b"})
+
+    gh = GitHubIssuesClient(
+        "https://api.test", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    assert gh.issue("o", "r", 7)["body"] == "b"

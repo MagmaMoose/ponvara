@@ -72,14 +72,18 @@ that `ISSUES_PRODUCT_MAP` maps to one:
    It reads at most 500 findings per product, most severe first, and logs a warning when a
    product reaches that cap, so a large product loses its least severe findings, never a Critical.
 2. It files them critical first, then oldest first.
-3. It skips a finding already filed. Each issue carries `<!-- ponvara:finding=<hash> -->` and the
-   `ponvara` label, and open and closed issues both count, so a finding that was fixed or dismissed
-   is never filed again.
-4. It stops at `ISSUES_MAX_OPEN_PER_REPO` open Ponvara issues on a repository and at
-   `ISSUES_MAX_PER_RUN` new issues in one run.
-5. With `ISSUES_REPOS` set, it files only in those repositories and leaves every other product
+3. It skips a finding already filed or linked. Each issue carries
+   `<!-- ponvara:finding=<hash> -->` and the `ponvara` label, and open and closed issues both
+   count, so a finding that was fixed or dismissed is never filed again.
+4. It files one issue per security issue. A finding that shares a vulnerability id (a CVE, a
+   GHSA or another alias) with an open Ponvara issue on the repository is linked to that issue
+   instead: an "Also found" line is appended to the issue, and the finding gets a note.
+5. It stops filing at `ISSUES_MAX_OPEN_PER_REPO` open Ponvara issues on a repository, at
+   `ISSUES_MAX_NEW_PER_REPO_PER_DAY` issues opened there in the last 24 hours, and at
+   `ISSUES_MAX_PER_RUN` new issues in one run. Linking isn't capped.
+6. With `ISSUES_REPOS` set, it files only in those repositories and leaves every other product
    alone.
-6. It assigns each issue to `ISSUES_ASSIGNEES` and adds a note with the issue's link to the finding.
+7. It assigns each issue to `ISSUES_ASSIGNEES` and adds a note with the issue's link to the finding.
 
 The issue quotes the scanner's description and mitigation as data, gives the severity, file, CWE
 and DefectDojo link, and carries the finding's SLA date as `<!-- ponvara:sla=YYYY-MM-DD -->` so the

@@ -60,6 +60,7 @@ Secret `ponvara`.
 | `issues.repos` | `""` | Sets `ISSUES_REPOS`. |
 | `issues.maxPerRun` | `20` | Sets `ISSUES_MAX_PER_RUN`. |
 | `issues.maxOpenPerRepo` | `5` | Sets `ISSUES_MAX_OPEN_PER_REPO`. |
+| `issues.maxNewPerRepoPerDay` | `5` | Sets `ISSUES_MAX_NEW_PER_REPO_PER_DAY`. |
 | `issues.siteUrl` | `https://defectdojo.magmamoose.com` | Sets `DD_SITE_URL`. Point it at your own DefectDojo. |
 | `externalSecrets.enabled` | `true` | Creates the ExternalSecret. With `false`, create Secret `ponvara` yourself. |
 | `externalSecrets.store` | `oci-vault` | Secret store name. |

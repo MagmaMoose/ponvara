@@ -51,6 +51,7 @@ class Config(BaseSettings):
     issues_repos: str = ""  # only these owner/repo (comma/space separated); empty = any
     issues_max_per_run: int = 20
     issues_max_open_per_repo: int = 5
+    issues_max_new_per_repo_per_day: int = 5  # issues opened per repo in a rolling 24h
 
     http_timeout: float = 300.0
     verify_ssl: bool = True

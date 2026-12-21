@@ -45,7 +45,7 @@ The ExternalSecret always asks for `dependency-track-api-key`, even with
 | `set GITHUB_REPOS (owner/repo,...) or GITHUB_ORG; aborting` | `sync-github` | Set one of them. |
 | `ISSUES_GITHUB_TOKEN (or GITHUB_TOKEN, or GITHUB_APP_ID) is empty; aborting` | `push-issues` | Set `ISSUES_GITHUB_TOKEN`, or `GITHUB_APP_ID` for the App. |
 | `ISSUES_MIN_SEVERITY '<value>' is not one of critical, high, medium, low, info; aborting` | `push-issues` | Use one of those values, in any case. |
-| `ISSUES_MAX_PER_RUN and ISSUES_MAX_OPEN_PER_REPO must be at least 1` | `push-issues` | Set both to 1 or more. |
+| `ISSUES_MAX_PER_RUN, ISSUES_MAX_OPEN_PER_REPO and ISSUES_MAX_NEW_PER_REPO_PER_DAY must be at least 1` | `push-issues` | Set all three to 1 or more. |
 | `failed to list Dependency-Track projects; aborting: <error>` | `sync` | Dependency-Track unreachable, wrong `DTRACK_API_URL`, or the key was refused. |
 | `failed to resolve the GitHub repo list; aborting: <error>` | `sync-github` | Wrong `GITHUB_ORG` or `GITHUB_API_URL`, the token can't list the organization, or `the GitHub App is not installed on <org>`. |
 | `failed to list DefectDojo products; aborting: <error>` | `push-issues` | DefectDojo unreachable, wrong `DEFECTDOJO_URL`, or the token was refused. |
@@ -64,7 +64,10 @@ line.
   newest analysis only, which can be a pull request's.
 - **Issues:** check the summary line. `0 product(s) mapped` means no product resolved to a
   repository; see [File issues for findings](../guides/file-issues-for-findings.md#verify).
-  Findings below `ISSUES_MIN_SEVERITY`, already filed, or past a cap aren't filed. Nor is a
+  Findings below `ISSUES_MIN_SEVERITY`, already filed, or past a cap aren't filed; `daily cap
+  of N new issue(s) reached` names a repository held by `ISSUES_MAX_NEW_PER_REPO_PER_DAY`. A
+  finding of a security issue that already has an open issue is counted as `linked to an open
+  issue`, not filed. Nor is a
   finding on a GitHub advisory that GitHub withdrew: it's marked a false positive instead and
   counted as `withdrawn finding(s) dismissed`.
 

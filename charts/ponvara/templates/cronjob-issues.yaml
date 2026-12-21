@@ -57,6 +57,8 @@ spec:
                   value: {{ .Values.issues.maxPerRun | quote }}
                 - name: ISSUES_MAX_OPEN_PER_REPO
                   value: {{ .Values.issues.maxOpenPerRepo | quote }}
+                - name: ISSUES_MAX_NEW_PER_REPO_PER_DAY
+                  value: {{ .Values.issues.maxNewPerRepoPerDay | quote }}
                 {{- if .Values.githubApp.appId }}
                 - name: GITHUB_APP_ID
                   value: {{ .Values.githubApp.appId | quote }}

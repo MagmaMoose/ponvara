@@ -1,3 +1,5 @@
+from datetime import UTC, datetime, timedelta
+
 from ponvara.push_issues import (
     ISSUE_LABEL,
     filed_keys,
@@ -61,6 +63,17 @@ class FakeIssues:
         self.closed = []
         self.advisory_reads = []
         self.unassignable = set()
+        self.updated = []
+
+    def issue(self, owner, repo, number):
+        stored = [*self.existing.get(f"{owner}/{repo}", []), *self.created]
+        return dict(next(i for i in stored if i.get("number") == number))
+
+    def update_issue_body(self, owner, repo, number, *, body):
+        self.updated.append((f"{owner}/{repo}", number, body))
+        for i in [*self.existing.get(f"{owner}/{repo}", []), *self.created]:
+            if i.get("number") == number:
+                i["body"] = body
 
     def advisory(self, owner, ghsa_id):
         self.advisory_reads.append(ghsa_id)
@@ -80,6 +93,7 @@ class FakeIssues:
         n = len(self.created) + 1
         self.created.append(
             {
+                "number": n,
                 "repo": f"{owner}/{repo}",
                 "title": title,
                 "body": body,
@@ -88,6 +102,9 @@ class FakeIssues:
             }
         )
         return {
+            "number": n,
+            "state": "open",
+            "body": body,
             "html_url": f"https://github.com/{owner}/{repo}/issues/{n}",
             "assignees": [{"login": a} for a in assignees if a not in self.unassignable],
         }
@@ -356,7 +373,8 @@ def test_a_standing_or_unreadable_advisory_is_filed_as_before():
         dd = FakeDojo({"o/r": [_on(1), _on(2)]})
         gh = FakeIssues(advisories=advisories)
         summary = _push(dd, gh)
-        assert (summary.filed, summary.dismissed) == (2, 0)
+        # both match the one advisory, so the second joins the first's issue
+        assert (summary.filed, summary.linked, summary.dismissed) == (1, 1, 0)
         assert dd.false_positives == [] and gh.closed == []
         assert gh.advisory_reads == [GHSA]
 
@@ -373,3 +391,99 @@ def test_a_refused_false_positive_changes_nothing_and_files_nothing():
     assert gh.closed == [] and gh.created == []
     assert (summary.dismissed, summary.skipped) == (0, 1)
     assert sum("WARNING" in m and "not marked a false positive" in m for m in logs) == 2
+
+
+def _ids(*ids):
+    return {"vulnerability_ids": [{"vulnerability_id": i} for i in ids]}
+
+
+def _ago(hours):
+    return (datetime.now(UTC) - timedelta(hours=hours)).isoformat().replace("+00:00", "Z")
+
+
+def test_the_daily_cap_counts_issues_opened_in_the_last_24_hours():
+    existing = {
+        "o/r": [
+            {"state": "closed", "created_at": _ago(2), "body": "<!-- ponvara:finding=a -->"},
+            {"state": "open", "created_at": _ago(23), "body": "<!-- ponvara:finding=b -->"},
+            {"state": "closed", "created_at": _ago(30), "body": "<!-- ponvara:finding=c -->"},
+        ]
+    }
+    lines = []
+    dd, gh = FakeDojo({"o/r": [_raw(1), _raw(2), _raw(3)]}), FakeIssues(existing)
+    summary = _push(dd, gh, max_new_per_repo_per_day=3, log=lines.append)
+    assert summary.filed == 1
+    assert any("daily cap of 3" in line for line in lines)
+
+
+def test_a_finding_sharing_an_id_with_an_open_issue_is_linked_not_filed():
+    issue = {
+        "number": 7,
+        "state": "open",
+        "html_url": "https://github.com/o/r/issues/7",
+        "body": "first\n<!-- ponvara:finding=hash1 -->\n<!-- ponvara:vuln=ghsa-aaaa-bbbb-cccc -->",
+    }
+    open_ones = [{"state": "open", "body": f"<!-- ponvara:finding=old{i} -->"} for i in range(4)]
+    raw = _raw(2, file_path="web/package-lock.json", **_ids("CVE-2026-1", "GHSA-aaaa-bbbb-cccc"))
+    dd, gh = FakeDojo({"o/r": [raw]}), FakeIssues({"o/r": [issue, *open_ones]})
+    summary = _push(dd, gh)  # the open cap is full, and linking does not need room
+    assert summary.filed == 0 and summary.linked == 1
+    repo, number, body = gh.updated[0]
+    assert (repo, number) == ("o/r", 7)
+    assert "Also found in `web/package-lock.json`: https://dd.example/finding/2" in body
+    assert body.endswith("<!-- ponvara:also=hash2 -->\n<!-- ponvara:vuln=cve-2026-1 -->")
+    assert dd.notes == [(2, "Ponvara linked https://github.com/o/r/issues/7 to this finding.")]
+    assert filed_keys([{"body": body}]) == {"hash1", "hash2"}
+
+
+def test_one_advisory_in_one_run_is_one_issue():
+    dd = FakeDojo({"o/r": [_raw(1, **_ids("CVE-2026-9")), _raw(2, **_ids("cve-2026-9"))]})
+    gh = FakeIssues()
+    summary = _push(dd, gh)
+    assert (summary.filed, summary.linked) == (1, 1)
+    assert "<!-- ponvara:vuln=cve-2026-9 -->" in gh.created[0]["body"]
+    assert gh.updated[0][1] == 1 and "<!-- ponvara:also=hash2 -->" in gh.updated[0][2]
+
+
+def test_an_issue_filed_before_markers_joins_through_its_findings_ids():
+    issue = {"number": 3, "state": "open", "body": "<!-- ponvara:finding=hash1 -->"}
+    dd = FakeDojo({"o/r": [_raw(1, **_ids("CVE-1")), _raw(2, **_ids("CVE-1"))]})
+    gh = FakeIssues({"o/r": [issue]})
+    assert _push(dd, gh).linked == 1
+    assert gh.updated[0][2].endswith("<!-- ponvara:vuln=cve-1 -->")
+
+
+def test_a_closed_issue_never_takes_a_new_finding_and_a_linked_one_is_never_filed():
+    existing = {
+        "o/r": [
+            {"number": 1, "state": "closed", "body": "<!-- ponvara:vuln=cve-1 -->"},
+            {"number": 2, "state": "closed", "body": "<!-- ponvara:also=hash3 -->"},
+        ]
+    }
+    dd = FakeDojo({"o/r": [_raw(2, **_ids("CVE-1")), _raw(3, **_ids("CVE-7"))]})
+    gh = FakeIssues(existing)
+    summary = _push(dd, gh)
+    assert (summary.filed, summary.linked) == (1, 0)
+    assert "<!-- ponvara:finding=hash2 -->" in gh.created[0]["body"]
+
+
+def test_a_finding_without_ids_keeps_one_issue_per_hash():
+    dd, gh = FakeDojo({"o/r": [_raw(1), _raw(2)]}), FakeIssues()
+    assert _push(dd, gh).filed == 2 and not gh.updated
+
+
+def test_a_link_keeps_edits_made_since_the_read_and_skips_a_closed_issue():
+    issue = {"number": 7, "state": "open", "body": "<!-- ponvara:vuln=cve-1 -->"}
+
+    class Edited(FakeIssues):
+        def issue(self, owner, repo, number):
+            return {"number": 7, "state": self.state, "body": "ticked\n<!-- ponvara:vuln=cve-1 -->"}
+
+    gh = Edited({"o/r": [issue]})
+    gh.state = "open"
+    assert _push(FakeDojo({"o/r": [_raw(2, **_ids("CVE-1"))]}), gh).linked == 1
+    assert gh.updated[0][2].startswith("ticked\n")
+    gh = Edited({"o/r": [issue]})
+    gh.state = "closed"
+    summary = _push(FakeDojo({"o/r": [_raw(2, **_ids("CVE-1"))]}), gh)
+    assert (summary.linked, summary.filed, gh.updated) == (0, 0, [])
