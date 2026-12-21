@@ -116,8 +116,11 @@ class GitHubIssuesClient:
         )
         resp.raise_for_status()
 
-    def close_issue(self, owner: str, repo: str, number: int, *, comment: str) -> None:
-        """Say why on the issue, then close it as not planned."""
+    def close_issue(
+        self, owner: str, repo: str, number: int, *, comment: str, reason: str = "not_planned"
+    ) -> None:
+        """Say why on the issue, then close it with ``reason`` (``completed`` or
+        ``not_planned``)."""
         url = f"{self._base}/repos/{owner}/{repo}/issues/{int(number)}"
         resp = self._client.post(
             f"{url}/comments",
@@ -129,7 +132,7 @@ class GitHubIssuesClient:
         resp = self._client.patch(
             url,
             headers=self._headers(owner),
-            json={"state": "closed", "state_reason": "not_planned"},
+            json={"state": "closed", "state_reason": reason},
             timeout=self._timeout,
         )
         resp.raise_for_status()

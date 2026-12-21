@@ -67,7 +67,9 @@ line.
   Findings below `ISSUES_MIN_SEVERITY`, already filed, or past a cap aren't filed; `daily cap
   of N new issue(s) reached` names a repository held by `ISSUES_MAX_NEW_PER_REPO_PER_DAY`. A
   finding of a security issue that already has an open issue is counted as `linked to an open
-  issue`, not filed. Nor is a
+  issue`, not filed. An open issue whose findings DefectDojo all holds inactive is closed and
+  counted as `closed with no active finding`; `not read; its issue stays open` means a read
+  failed, and the next run tries again. Nor is a
   finding on a GitHub advisory that GitHub withdrew: it's marked a false positive instead and
   counted as `withdrawn finding(s) dismissed`.
 

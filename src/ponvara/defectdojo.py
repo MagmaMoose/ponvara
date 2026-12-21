@@ -134,6 +134,26 @@ class DefectDojoClient:
             params["verified"] = "true"
         return self._paginate("findings/", params, limit)
 
+    def finding(self, finding_id: int) -> dict | None:
+        """One finding, whatever its state, or None when DefectDojo has none by that id."""
+        resp = self._client.get(
+            f"{self._base}/api/v2/findings/{int(finding_id)}/",
+            headers=self._headers(),
+            timeout=self._timeout,
+        )
+        if resp.status_code == 404:
+            return None
+        resp.raise_for_status()
+        return resp.json()
+
+    def findings_by_hash(
+        self, product_name: str, hash_code: str, *, limit: int = 100
+    ) -> list[dict]:
+        """A product's findings whose hash contains ``hash_code``, whatever their state.
+        DefectDojo matches the hash as a substring; the caller keeps exact matches."""
+        params: dict[str, str | int] = {"product_name": product_name, "hash_code": hash_code}
+        return self._paginate("findings/", params, limit)
+
     def add_note(self, finding_id: int, entry: str) -> None:
         """Add a note to a finding (used to record the issue Ponvara filed for it)."""
         resp = self._client.post(

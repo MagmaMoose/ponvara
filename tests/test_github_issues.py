@@ -110,3 +110,17 @@ def test_issue_reads_one():
         "https://api.test", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
     )
     assert gh.issue("o", "r", 7)["body"] == "b"
+
+
+def test_close_issue_takes_a_reason():
+    calls = []
+
+    def handler(request):
+        calls.append(json.loads(request.content))
+        return httpx.Response(200, json={})
+
+    gh = GitHubIssuesClient(
+        "https://api.test", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    gh.close_issue("o", "r", 4, comment="fixed", reason="completed")
+    assert calls[1] == {"state": "closed", "state_reason": "completed"}

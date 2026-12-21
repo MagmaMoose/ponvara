@@ -16,6 +16,9 @@ For each DefectDojo product that maps to a GitHub repository:
    new issues in one run. Linking is not capped.
 6. File the issue, assigned to ``assignees`` (the agent that fixes it, or a person), and
    note its link on the finding in DefectDojo.
+7. Close an open issue once every finding it tracks (its ``finding`` and ``also`` markers) is
+   read back from DefectDojo and is inactive: mitigated, a false positive, a duplicate, out of
+   scope or risk accepted. A finding DefectDojo cannot find, or a failed read, closes nothing.
 
 A finding the scanner matched on a GitHub advisory that GitHub has since withdrawn is not a
 vulnerability: it is marked a false positive in DefectDojo, with GitHub's withdrawal as the
@@ -54,6 +57,8 @@ class _Dojo(Protocol):
     def open_findings(self, product_name: str, *, verified_only: bool) -> list[dict]: ...
     def add_note(self, finding_id: int, entry: str) -> None: ...
     def mark_false_positive(self, finding_id: int) -> None: ...
+    def finding(self, finding_id: int) -> dict | None: ...
+    def findings_by_hash(self, product_name: str, hash_code: str) -> list[dict]: ...
 
 
 class _Issues(Protocol):
@@ -69,7 +74,9 @@ class _Issues(Protocol):
         assignees: list[str],
     ) -> dict: ...
     def advisory(self, owner: str, ghsa_id: str) -> dict | None: ...
-    def close_issue(self, owner: str, repo: str, number: int, *, comment: str) -> None: ...
+    def close_issue(
+        self, owner: str, repo: str, number: int, *, comment: str, reason: str = ...
+    ) -> None: ...
     def issue(self, owner: str, repo: str, number: int) -> dict: ...
     def update_issue_body(self, owner: str, repo: str, number: int, *, body: str) -> None: ...
 
@@ -94,8 +101,12 @@ class Finding:
     @property
     def key(self) -> str:
         """The dedupe key: DefectDojo's hash, else the finding id."""
-        key = _SAFE_KEY.sub("", self.hash_code or "")[:120]
-        return (key or f"id-{self.id}").lower()
+        return finding_key(self.hash_code, self.id)
+
+
+def finding_key(hash_code: str, finding_id: object) -> str:
+    key = _SAFE_KEY.sub("", hash_code or "")[:120]
+    return (key or f"id-{finding_id}").lower()
 
 
 @dataclass(frozen=True)
@@ -105,6 +116,7 @@ class PushSummary:
     skipped: int  # products or findings that errored
     dismissed: int = 0  # findings on a withdrawn advisory, marked a false positive
     linked: int = 0  # findings added to an open issue for the same vulnerability
+    closed: int = 0  # open issues closed because none of their findings is active
 
 
 def severity_rank(severity: str) -> int:
@@ -215,14 +227,31 @@ def marked_ids(issue: Mapping) -> set[str]:
     return {vid.lower() for vid in _VULN_MARKER.findall(str(issue.get("body") or ""))}
 
 
+def tracked_keys(issue: Mapping) -> set[str]:
+    """The finding keys an issue tracks: the one it was filed for and those linked to it."""
+    keys = also_keys(issue)
+    if key := filed_key(issue):
+        keys.add(key)
+    return keys
+
+
 def filed_keys(issues: Iterable[Mapping]) -> set[str]:
     """The finding keys already filed or linked, open and closed."""
-    keys: set[str] = set()
-    for issue in issues:
-        keys |= also_keys(issue)
-        if key := filed_key(issue):
-            keys.add(key)
-    return keys
+    return {key for issue in issues for key in tracked_keys(issue)}
+
+
+def finding_state(raw: Mapping) -> str:
+    """Why DefectDojo holds a finding inactive, in words for the issue comment."""
+    for field, words in (
+        ("is_mitigated", "mitigated"),
+        ("false_p", "a false positive"),
+        ("duplicate", "a duplicate"),
+        ("out_of_scope", "out of scope"),
+        ("risk_accepted", "risk accepted"),
+    ):
+        if raw.get(field):
+            return words
+    return "inactive"
 
 
 def opened_since(issues: Iterable[Mapping], since: datetime) -> int:
@@ -247,8 +276,9 @@ def open_issues(issues: Iterable[Mapping]) -> dict[str, Mapping]:
     return {key: i for i in issues if _is_open(i) and (key := filed_key(i))}
 
 
-def open_count(issues: Iterable[Mapping]) -> int:
-    return sum(1 for i in issues if _is_open(i))
+def open_count(issues: Iterable[Mapping], closed: Iterable[object] = ()) -> int:
+    gone = set(closed)
+    return sum(1 for i in issues if _is_open(i) and i.get("number") not in gone)
 
 
 def withdrawal_note(ghsa: str, advisory: Mapping) -> str:
@@ -351,7 +381,8 @@ def run_issue_push(
     allowed = {r.lower() for r in only_repos}
     filed = skipped = considered = dismissed = linked = 0
     advisories: dict[str, Mapping | None] = {}
-    closed: set[int] = set()  # issues this run closed, so nothing is linked to them
+    closed: set[int] = set()  # this repository's issues this run closed; none takes a finding
+    shut = 0  # issues closed because none of their findings is active
 
     def withdrawn(owner: str, finding: Finding) -> Mapping | None:
         """GitHub's advisory when it withdrew the one ``finding`` matched, else None. A failed
@@ -430,6 +461,68 @@ def run_issue_push(
             log(f"[{finding.product}] finding {finding.id}: note not added: {exc}")
         return True
 
+    def tracked(product: str, key: str) -> list[Mapping] | None:
+        """The findings ``key`` stands for, read from DefectDojo whatever their state, or None
+        when that is not known: none found, or the read failed. Missing is not inactive."""
+        try:
+            if key.startswith("id-"):
+                one = dd.finding(int(key[3:]))
+                found = [one] if one else []
+            else:
+                found = [
+                    f
+                    for f in dd.findings_by_hash(product, key)
+                    if finding_key(str(f.get("hash_code") or ""), f.get("id")) == key
+                ]
+        except Exception as exc:  # a doubt keeps the issue open
+            log(f"[{product}] finding {key} not read; its issue stays open: {exc}")
+            return None
+        return found or None
+
+    def close_if_inactive(
+        product: str, owner: str, repo: str, issue: Mapping, active_keys: set[str]
+    ) -> bool:
+        """Close ``issue`` when every finding it tracks was read back and is inactive."""
+        keys = tracked_keys(issue)
+        if not keys or keys & active_keys:
+            return False
+        found: list[Mapping] = []
+        for key in sorted(keys):
+            these = tracked(product, key)
+            if these is None or any(f.get("active") is not False for f in these):
+                return False
+            found.extend(these)
+        url = issue.get("html_url") or f"#{issue.get('number')}"
+        lines = []
+        for f in found:
+            link = f"{site_url.rstrip('/')}/finding/{f.get('id')}" if site_url else f"{f.get('id')}"
+            lines.append(f"- {link}: {finding_state(f)}")
+        mitigated = any(f.get("is_mitigated") for f in found)
+        try:
+            current = gh.issue(owner, repo, int(issue["number"]))
+            if not _is_open(current) or tracked_keys(current) != keys:
+                return False  # changed since this pass began; the next run decides
+            gh.close_issue(
+                owner,
+                repo,
+                int(issue["number"]),
+                comment="DefectDojo no longer lists this issue's findings as active:\n\n"
+                + "\n".join(lines)
+                + "\n\nPonvara closed this issue.",
+                reason="completed" if mitigated else "not_planned",
+            )
+        except Exception as exc:
+            log(f"[{product}] WARNING {url} not closed: {exc}")
+            return False
+        closed.add(int(issue["number"]))
+        log(f"[{product}] closed {url}: no active finding")
+        for f in found:
+            try:
+                dd.add_note(int(f.get("id") or 0), f"Ponvara closed {url}: {finding_state(f)}.")
+            except Exception as exc:  # the close stands; the note is a convenience
+                log(f"[{product}] finding {f.get('id')}: note not added: {exc}")
+        return True
+
     for product in products:
         if filed >= max_per_run:
             log(f"run cap of {max_per_run} new issue(s) reached; the rest wait for the next run")
@@ -450,15 +543,21 @@ def run_issue_push(
                 f for r in raw if (f := parse_finding(r, product, verified_only=verified_only))
             ]
             findings = ordered(parsed, min_severity=min_severity)
-            if not findings:
-                continue
             existing = gh.issues_with_label(owner, repo, ISSUE_LABEL)
         except Exception as exc:  # per-product isolation
             log(f"[{product}] read failed; skipping: {exc}")
             skipped += 1
             continue
 
-        room = max(0, max_open_per_repo - open_count(existing))
+        closed.clear()
+        # Every finding in ``parsed`` is active, whatever its severity, so an issue tracking
+        # one stays open without a read.
+        active_keys = {f.key for f in parsed}
+        for issue in existing:
+            if _is_open(issue) and close_if_inactive(product, owner, repo, issue, active_keys):
+                shut += 1
+
+        room = max(0, max_open_per_repo - open_count(existing, closed))
         day_ago = datetime.now(UTC) - timedelta(hours=24)
         day_room = max(0, max_new_per_repo_per_day - opened_since(existing, day_ago))
         filed_open = open_issues(existing)
@@ -547,9 +646,15 @@ def run_issue_push(
 
     log(
         f"done: {filed} issue(s) filed, {linked} finding(s) linked to an open issue, "
+        f"{shut} issue(s) closed with no active finding, "
         f"{dismissed} withdrawn finding(s) dismissed, {skipped} skipped, "
         f"{considered} product(s) mapped"
     )
     return PushSummary(
-        products=considered, filed=filed, skipped=skipped, dismissed=dismissed, linked=linked
+        products=considered,
+        filed=filed,
+        skipped=skipped,
+        dismissed=dismissed,
+        linked=linked,
+        closed=shut,
     )

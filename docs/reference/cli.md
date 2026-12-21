@@ -84,6 +84,9 @@ that `ISSUES_PRODUCT_MAP` maps to one:
 6. With `ISSUES_REPOS` set, it files only in those repositories and leaves every other product
    alone.
 7. It assigns each issue to `ISSUES_ASSIGNEES` and adds a note with the issue's link to the finding.
+8. It closes an open issue once every finding it tracks is read back from DefectDojo and is
+   inactive, before it counts the open issues, so the slot frees in the same run. See
+   [When Ponvara closes an issue](issue-format.md#when-ponvara-closes-an-issue).
 
 The issue quotes the scanner's description and mitigation as data, gives the severity, file, CWE
 and DefectDojo link, and carries the finding's SLA date as `<!-- ponvara:sla=YYYY-MM-DD -->` so the

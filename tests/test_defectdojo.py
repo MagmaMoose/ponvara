@@ -113,3 +113,30 @@ def test_mark_false_positive_patches_the_status():
     dd.mark_false_positive(15127)
     assert (seen["method"], seen["path"]) == ("PATCH", "/api/v2/findings/15127/")
     assert seen["json"] == {"active": False, "verified": False, "false_p": True}
+
+
+def test_finding_reads_one_and_404_is_none():
+    def handler(request):
+        if request.url.path.endswith("/404/"):
+            return httpx.Response(404, json={})
+        return httpx.Response(200, json={"id": 7, "active": False})
+
+    dd = DefectDojoClient(
+        "https://dd", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    assert dd.finding(7) == {"id": 7, "active": False}
+    assert dd.finding(404) is None
+
+
+def test_findings_by_hash_filters_on_product_and_hash():
+    seen = []
+
+    def handler(request):
+        seen.append(dict(request.url.params))
+        return httpx.Response(200, json={"results": [{"id": 1}], "next": None})
+
+    dd = DefectDojoClient(
+        "https://dd", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    assert dd.findings_by_hash("o/r", "abc") == [{"id": 1}]
+    assert seen[0]["product_name"] == "o/r" and seen[0]["hash_code"] == "abc"

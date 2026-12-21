@@ -47,6 +47,8 @@ For each DefectDojo product:
 6. It files the rest until the repository has `issues.maxOpenPerRepo` open Ponvara issues or
    `issues.maxNewPerRepoPerDay` issues opened in the last 24 hours, or the run has filed
    `issues.maxPerRun`. The rest wait for a later run.
+7. Before counting the open issues, it closes one whose findings DefectDojo all holds inactive
+   (see [When Ponvara closes an issue](../reference/issue-format.md#when-ponvara-closes-an-issue)).
 
 GitHub sometimes withdraws an advisory, for example when it turns out not to be a
 vulnerability, and a scanner can keep reporting it. When the id a finding was matched on (the
@@ -91,7 +93,7 @@ The log names each issue it filed and ends with a summary:
 
 ```text
 ponvara: [my-org/my-service] finding 4812 -> https://github.com/my-org/my-service/issues/57
-ponvara: done: 1 issue(s) filed, 0 finding(s) linked to an open issue, 0 withdrawn finding(s) dismissed, 0 skipped, 1 product(s) mapped
+ponvara: done: 1 issue(s) filed, 0 finding(s) linked to an open issue, 0 issue(s) closed with no active finding, 0 withdrawn finding(s) dismissed, 0 skipped, 1 product(s) mapped
 ```
 
 `1 product(s) mapped` counts the products that resolved to an allowed repository. If it's `0`,
