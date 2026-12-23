@@ -11,7 +11,7 @@
   "commands": {
     "sync": "Pull all Dependency-Track projects and reimport findings into DefectDojo.",
     "sync-github": "Pull GitHub Advanced Security findings (code scanning, Dependabot, secret scanning) for configured repos and reimport into DefectDojo.",
-    "push-issues": "File one GitHub issue per new DefectDojo finding at a severity floor, assigned to the fixer, deduplicated by a marker on the issue."
+    "push-issues": "File one GitHub issue per new DefectDojo finding at a severity floor, assigned to the fixer, deduplicated by a marker on the issue; a finding sharing a vulnerability id with an open issue is linked to it instead; an issue closes once its findings go inactive."
   },
   "source_root": "src/ponvara",
   "modules": {
@@ -22,8 +22,8 @@
     "src/ponvara/dependencytrack.py": "DependencyTrackClient over httpx; lists projects and exports FPF findings.",
     "src/ponvara/github.py": "GitHubClient over httpx; GHAS code-scanning SARIF, Dependabot alerts, secret-scanning alerts.",
     "src/ponvara/github_app.py": "AppTokens: GitHub App JWT -> installation token per repository owner (org then user lookup), cached and renewed before expiry; TokenSource is a fixed token or AppTokens.",
-    "src/ponvara/github_issues.py": "GitHubIssuesClient over httpx (sink); lists issues by label, creates assigned issues, closes one as not planned, reads a global advisory.",
-    "src/ponvara/push_issues.py": "run_issue_push(): DefectDojo findings → GitHub issues; severity floor, product→repo map, marker dedupe, caps, issue body; a finding on a withdrawn GitHub advisory is marked a false positive and its issue closed.",
+    "src/ponvara/github_issues.py": "GitHubIssuesClient over httpx (sink); lists issues by label, creates assigned issues, closes one as completed or not planned, reads a global advisory.",
+    "src/ponvara/push_issues.py": "run_issue_push(): DefectDojo findings → GitHub issues; severity floor, product→repo map, marker dedupe, shared vulnerability-id linking (ponvara:vuln), caps, issue body; closes an issue once its findings read back inactive; a finding on a withdrawn GitHub advisory is marked a false positive and its issue closed.",
     "src/ponvara/sync.py": "run_sync(): orchestrates Dependency-Track → DefectDojo sync.",
     "src/ponvara/sync_github.py": "run_github_sync(): orchestrates GHAS → DefectDojo sync; transforms Dependabot/secret-scanning alerts to Generic Findings Import JSON."
   },
@@ -35,6 +35,7 @@
       "tests/test_defectdojo.py",
       "tests/test_dependencytrack.py",
       "tests/test_github.py",
+      "tests/test_github_app.py",
       "tests/test_github_issues.py",
       "tests/test_push_issues.py",
       "tests/test_sync.py",
@@ -94,15 +95,24 @@
     "Long-lived FastAPI service + APScheduler + Prometheus",
     "SonarQube connector"
   ],
-  "generated": "2026-12-21",
+  "generated": "2026-12-23",
   "callgraph_highlights": [
     {
       "caller": "src/ponvara/__main__.py:main",
       "calls": [
         "src/ponvara/sync.py:run_sync",
-        "src/ponvara/sync_github.py:run_github_sync"
+        "src/ponvara/sync_github.py:run_github_sync",
+        "src/ponvara/push_issues.py:run_issue_push"
       ],
       "note": "CLI entry point; dispatches on subcommand"
+    },
+    {
+      "caller": "src/ponvara/push_issues.py:run_issue_push",
+      "calls": [
+        "src/ponvara/defectdojo.py:DefectDojoClient",
+        "src/ponvara/github_issues.py:GitHubIssuesClient"
+      ],
+      "note": "open_findings → marker dedupe → link to open issue (ponvara:vuln) or create_issue → add_note; close_if_inactive / withdrawn advisory → mark_false_positive"
     },
     {
       "caller": "src/ponvara/sync.py:run_sync",
