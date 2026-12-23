@@ -33,7 +33,7 @@ per page), downloads each project's [FPF](../glossary.md#fpf) export
 For each repository in `GITHUB_REPOS`, or every non-archived repository in `GITHUB_ORG`, reads
 three feeds and reimports each one on its own:
 
-- code scanning: the newest analysis in the repository, fetched as SARIF;
+- code scanning: the default branch's newest analysis per tool and category, fetched as SARIF and merged;
 - Dependabot: open alerts, converted to [Generic Findings Import](../glossary.md#generic-findings-import);
 - secret scanning: open alerts, converted the same way, always at severity `High`.
 

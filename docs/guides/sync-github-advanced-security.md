@@ -69,14 +69,15 @@ or `404`), or, for code scanning, that had no analysis yet. In DefectDojo, produ
 
 | Feed | GitHub call | Becomes |
 | --- | --- | --- |
-| code scanning | the newest analysis in the repository (`GET .../code-scanning/analyses?per_page=1&sort=created&direction=desc`), then that analysis as `application/sarif+json` | a `SARIF` import, unchanged |
+| code scanning | the default branch's analyses (`GET .../code-scanning/analyses?ref=refs/heads/<default>&sort=created&direction=desc`), the newest one per tool and category, each as `application/sarif+json` | one `SARIF` import, their runs merged into one log |
 | Dependabot | open alerts (`state=open`) | a Generic Findings Import: advisory summary as title, CVE, package, vulnerable range, manifest path, `Upgrade to <version> or later.` as mitigation, GHSA id as the unique id |
 | secret scanning | open alerts (`state=open`) | a Generic Findings Import: `Exposed secret: <type>`, always severity `High` |
 
-!!! note "Only the newest code-scanning analysis"
-    The code-scanning feed takes the single most recent analysis in the repository, whatever
-    tool and branch produced it. If a pull-request scan (from CodeQL, or Chargate's SARIF
-    upload) is newer than the default branch's, that's the one imported.
+!!! note "Default branch only"
+    The code-scanning feed reads the default branch's analyses only. A pull request's analysis
+    covers only what that pull request changed, so importing it would replace the default
+    branch's findings and close them. Each tool and category (CodeQL per language, Chargate's
+    SARIF upload) keeps its own newest analysis, so one never hides another.
 
 ## Undo
 
