@@ -61,7 +61,7 @@ line.
   DefectDojo product and engagement.
 - **GitHub:** a feed counted as `empty` was off, unreadable with this token (`403`/`404`), or
   had no analysis. Dependabot and secret scanning send open alerts only. Code scanning sends the
-  newest analysis only, which can be a pull request's.
+  default branch's newest analysis per tool and category, never a pull request's.
 - **Issues:** check the summary line. `0 product(s) mapped` means no product resolved to a
   repository; see [File issues for findings](../guides/file-issues-for-findings.md#verify).
   Findings below `ISSUES_MIN_SEVERITY`, already filed, or past a cap aren't filed; `daily cap
