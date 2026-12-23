@@ -77,7 +77,10 @@ or `404`), or, for code scanning, that had no analysis yet. In DefectDojo, produ
     The code-scanning feed reads the default branch's analyses only. A pull request's analysis
     covers only what that pull request changed, so importing it would replace the default
     branch's findings and close them. Each tool and category (CodeQL per language, Chargate's
-    SARIF upload) keeps its own newest analysis, so one never hides another.
+    SARIF upload) keeps its own newest analysis, so one never hides another. If one of those
+    analyses can't be read, the feed imports nothing that run rather than close that category's
+    findings. A category that stopped uploading keeps its last analysis, as GitHub's own alert
+    list does.
 
 ## Undo
 

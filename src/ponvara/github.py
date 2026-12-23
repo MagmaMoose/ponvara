@@ -30,6 +30,9 @@ _API_VERSION = "2022-11-28"
 # lacks the scope. Treated as "no findings from this feed", never a hard error.
 _DISABLED_STATUSES = frozenset({403, 404})
 
+# The most pages of code-scanning analyses (100 each) read to find each category's newest.
+_ANALYSIS_PAGES = 5
+
 
 class GitHubClient:
     def __init__(
@@ -107,26 +110,31 @@ class GitHubClient:
         if not branch:
             return None
 
-        analyses = self._client.get(
-            f"{self._base}/repos/{owner}/{repo}/code-scanning/analyses",
-            headers=self._headers(owner),
-            params={
-                "ref": f"refs/heads/{branch}",
-                "per_page": 100,
-                "sort": "created",
-                "direction": "desc",
-            },
-            timeout=self._timeout,
-        )
-        if analyses.status_code in _DISABLED_STATUSES:
-            return None
-        analyses.raise_for_status()
-
         # Newest first, so the first analysis seen per (tool, category) is current.
+        # Paged, so a category that runs rarely is not pushed off the first page by a
+        # busy one; bounded, so a repository with years of history stays cheap.
         latest: dict[tuple[str, str], int] = {}
-        for item in analyses.json():
-            key = ((item.get("tool") or {}).get("name") or "", item.get("category") or "")
-            latest.setdefault(key, item["id"])
+        page: str | None = f"{self._base}/repos/{owner}/{repo}/code-scanning/analyses"
+        params: dict[str, str | int] | None = {
+            "ref": f"refs/heads/{branch}",
+            "per_page": 100,
+            "sort": "created",
+            "direction": "desc",
+        }
+        for _ in range(_ANALYSIS_PAGES):
+            if not page:
+                break
+            analyses = self._client.get(
+                page, headers=self._headers(owner), params=params, timeout=self._timeout
+            )
+            if analyses.status_code in _DISABLED_STATUSES:
+                return None
+            analyses.raise_for_status()
+            for item in analyses.json():
+                key = ((item.get("tool") or {}).get("name") or "", item.get("category") or "")
+                latest.setdefault(key, item["id"])
+            page = analyses.links.get("next", {}).get("url")
+            params = None
         if not latest:
             return None
 
@@ -138,11 +146,11 @@ class GitHubClient:
                 timeout=self._timeout,
             )
             if sarif.status_code in _DISABLED_STATUSES:
-                continue
+                # A partial log would make the reimport close every finding of the
+                # missing category, so import nothing this run instead.
+                return None
             sarif.raise_for_status()
             logs.append(sarif.content)
-        if not logs:
-            return None
         if len(logs) == 1:
             return logs[0]
         merged = json.loads(logs[0])

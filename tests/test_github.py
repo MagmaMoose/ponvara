@@ -72,6 +72,53 @@ def test_code_scanning_merges_runs_across_categories():
     assert sorted(r["id"] for r in merged["runs"]) == ["2", "3"]
 
 
+def test_code_scanning_one_unreadable_analysis_imports_nothing():
+    def handler(request):
+        path = request.url.path
+        if (meta := _repo_meta(path)) is not None:
+            return meta
+        if path.endswith("/code-scanning/analyses"):
+            return httpx.Response(
+                200,
+                json=[
+                    {"id": 2, "tool": {"name": "CodeQL"}, "category": "py"},
+                    {"id": 1, "tool": {"name": "MegaLinter"}, "category": "lint"},
+                ],
+            )
+        if path.endswith("/analyses/1"):
+            return httpx.Response(404)
+        return httpx.Response(200, json={"version": "2.1.0", "runs": [{}]})
+
+    gh = GitHubClient("https://api.github.com", "tok", client=_client(handler))
+    # Importing CodeQL alone would close every MegaLinter finding.
+    assert gh.code_scanning_sarif("o", "r") is None
+
+
+def test_code_scanning_pages_analyses_for_rare_categories():
+    def handler(request):
+        url = str(request.url)
+        path = request.url.path
+        if (meta := _repo_meta(path)) is not None:
+            return meta
+        if path.endswith("/code-scanning/analyses"):
+            if "page=2" in url:
+                return httpx.Response(
+                    200, json=[{"id": 9, "tool": {"name": "CodeQL"}, "category": "js"}]
+                )
+            nxt = "https://api.github.com/repos/o/r/code-scanning/analyses?page=2"
+            return httpx.Response(
+                200,
+                json=[{"id": 10, "tool": {"name": "CodeQL"}, "category": "py"}],
+                headers={"Link": f'<{nxt}>; rel="next"'},
+            )
+        aid = path.rsplit("/", 1)[-1]
+        return httpx.Response(200, json={"version": "2.1.0", "runs": [{"id": aid}]})
+
+    gh = GitHubClient("https://api.github.com", "tok", client=_client(handler))
+    merged = json.loads(gh.code_scanning_sarif("o", "r"))
+    assert sorted(r["id"] for r in merged["runs"]) == ["10", "9"]
+
+
 def test_code_scanning_disabled_returns_none():
     def handler(request):
         if (meta := _repo_meta(request.url.path)) is not None:
