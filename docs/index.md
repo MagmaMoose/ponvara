@@ -58,7 +58,7 @@ title>`, labelled `ponvara` and `security`, assigned to the logins you set. The 
 
 ```text
 ponvara: [my-org/my-service] finding 4812 -> https://github.com/my-org/my-service/issues/57
-ponvara: done: 1 issue(s) filed, 0 skipped, 1 product(s) mapped
+ponvara: done: 1 issue(s) filed, 0 finding(s) linked to an open issue, 0 issue(s) closed with no active finding, 0 withdrawn finding(s) dismissed, 0 skipped, 1 product(s) mapped
 ```
 
 ## Where to go next

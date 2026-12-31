@@ -73,6 +73,10 @@ line.
   finding on a GitHub advisory that GitHub withdrew: it's marked a false positive instead and
   counted as `withdrawn finding(s) dismissed`. Its issue closes unless it tracks another active
   finding; `stays open; finding <id> dropped` names one that does.
+- **Caps:** `run cap of N new issue(s) reached; the rest wait for the next run` means
+  `ISSUES_MAX_PER_RUN` was hit in this run. A product with 500 or more open findings logs
+  `WARNING 500+ open findings; only the 500 most severe were read this run`, so its least severe
+  findings are not read until others are resolved.
 
 ## Checking DefectDojo is reachable from the cluster
 
