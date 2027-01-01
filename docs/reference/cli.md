@@ -126,6 +126,10 @@ Every command logs to stderr with the prefix `ponvara:` at `INFO` level by defau
 
 Each run ends with a summary line. `sync` prints `done: 2 synced, 0 skipped`. `sync-github` prints
 `done: 5 imported, 0 skipped, 3 empty`, where `empty` counts feeds that were disabled or had nothing
-to report. `push-issues` prints `done: 1 issue(s) filed, 0 skipped, 1 product(s) mapped`.
+to report. `push-issues` ends with a line of this shape:
+
+```text
+done: 1 issue(s) filed, 0 finding(s) linked to an open issue, 0 issue(s) closed with no active finding, 0 withdrawn finding(s) dismissed, 0 skipped, 1 product(s) mapped
+```
 
 Every log message and what to do about it is in [Troubleshooting](../operations/troubleshooting.md).
